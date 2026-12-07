@@ -123,7 +123,8 @@ const Chat: FC<IChatProps> = ({
   }, [])
 
   // ---- 無料枠(累計5回)のカウンター ----
-  const FREE_LIMIT = 10
+  // 2026/12/7: 10→5回(11/30の決定。Google Play側は12/2から月700円)
+  const FREE_LIMIT = 5
   const QUOTA_KEY = 'cosmosk_free_used'
   const REVIEW_ENABLED = true // 不調時はfalseにすればレビューリンクを即停止できる
   const REVIEW_KEY = 'cosmosk_review_prompt_shown'
@@ -741,7 +742,7 @@ const Chat: FC<IChatProps> = ({
           <div className="w-full max-w-sm bg-white rounded-2xl p-5 shadow-lg text-center" onClick={e => e.stopPropagation()}>
             <div className="text-2xl mb-2">🌸</div>
             <div className="text-base font-bold text-gray-800 mb-2">無料の採点（{FREE_LIMIT}回分）は終了しました</div>
-            <div className="text-sm text-gray-600 mb-4">採点し放題プラン（月500円）で、92問すべてを何度でも採点できます。<br />新しい問題を見るのは、このまま無料で続けられます。</div>
+            <div className="text-sm text-gray-600 mb-4">採点し放題プラン（月700円）で、92問すべてを何度でも採点できます。<br />新しい問題を見るのは、このまま無料で続けられます。</div>
             {isNativeApp
               ? (
                 <>
@@ -750,9 +751,9 @@ const Chat: FC<IChatProps> = ({
                     className="w-full py-2 rounded-full text-sm font-bold mb-2"
                     style={{ background: NAVY, color: GOLD_LIGHT }}
                   >
-                    採点し放題プラン（月500円）に登録
+                    採点し放題プラン（月700円）に登録
                   </button>
-                  <div className="text-xs text-gray-500 mb-2">※月額500円・1か月ごとに自動更新されるプランです。いつでも解約でき、次回の更新日より前に解約すれば追加の請求はありません。（試験が終わっても自動では終了しないため、不要になったら解約してください）</div>
+                  <div className="text-xs text-gray-500 mb-2">※月額700円・1か月ごとに自動更新されるプランです。いつでも解約でき、次回の更新日より前に解約すれば追加の請求はありません。（試験が終わっても自動では終了しないため、不要になったら解約してください）</div>
                   <div className="text-xs text-gray-500 mb-2">解約は、iPhoneは「設定」→「サブスクリプション」、Androidは「Google Play」→「定期購入」から。</div>
                   <div className="text-xs mb-4"><a href="/terms" className="text-blue-600 underline">利用規約</a><span className="mx-1 text-gray-400">・</span><a href="/privacy" className="text-blue-600 underline">プライバシーポリシー</a></div>
                 </>

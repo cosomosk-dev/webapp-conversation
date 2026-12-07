@@ -20,7 +20,7 @@ export default function TermsPage() {
       <h2 className="mb-2 mt-8 text-lg font-bold">2. 採点し放題プラン（自動更新の定期購入）</h2>
       <ul className="mb-2 list-disc pl-6">
         <li>名称：採点し放題プラン（月額）</li>
-        <li>料金：月額500円（税込）</li>
+        <li>料金：月額700円（税込）</li>
         <li>期間：1か月。期間が終わる24時間前までに解約しない限り、同じ料金で自動的に更新されます</li>
         <li>お支払い：購入を確定したときに、App Store（Apple ID）またはGoogle Playのアカウントに請求されます</li>
         <li>解約：iPhone・iPadは「設定」→「Apple ID」→「サブスクリプション」から、Androidは「Google Play」→「定期購入」から、いつでも解約できます。解約しても、その期間の終わりまではプランの機能を使えます</li>

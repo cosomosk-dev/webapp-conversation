@@ -25,10 +25,11 @@ import { addFileInfos, sortAgentSorts } from '@/utils/tools'
 import { trackEvent } from '@/utils/track'
 
 const SCORING_COUNT_KEY = 'cosmosk_scoring_count'
-// v2: 表示条件を「2回目以降・点数条件つき」に直したので、旧条件(3回目・点数無関係)で使った分は数え直す
-const REVIEW_REQUESTED_KEY = 'cosmosk_review_requested_v2'
-const SCORING_TRIGGER_COUNT = 2 // 1回目の採点では出さない
-const REVIEW_MIN_SCORE = 15 // 20点満点中、この点数以上を取った回にだけ出す(12→15に変更、2026/10/14)
+// v3(2026/12/7、11/30の決定): 採点に成功した3回目・10回目・30回目で、その回が16点以上なら評価をお願いする。
+// 16点未満なら、次に16点以上を取った回へ持ち越す。何回目まで頼んだかを数で覚える(0=まだ・1=3回目分・2=10回目分・3=30回目分)
+const REVIEW_ASKED_KEY = 'cosmosk_review_asked_v3'
+const REVIEW_MILESTONES = [3, 10, 30]
+const REVIEW_MIN_SCORE = 16 // 20点満点中、この点数以上を取った回にだけ出す(15→16に変更、2026/11/30)
 
 const NOTIFICATION_PROMPTED_KEY = 'cosmosk_notification_prompted'
 
@@ -439,8 +440,8 @@ const Main: FC<IMainProps> = () => {
     } catch { }
   }
 
-  // Google Playの評価ポップアップ(In-App Review)。アプリ版のみ・1インストール1回だけ依頼する
-  // 条件: 2回目以降の採点が正常に終わり、その回が15点以上のとき(15点未満なら次に15点以上を取った回へ持ち越し)
+  // Google Playの評価ポップアップ(In-App Review)。アプリ版のみ。採点成功3・10・30回目(16点以上の回。未満なら持ち越し)の最大3回
+  // 実際に出るかはGoogle側の回数制限で決まる(出なくても正常)
   const handleScoringReviewCheck = (userMessage: string, answerText: string) => {
     if (userMessage.trim() === '出題スタート') { return }
 
@@ -448,13 +449,16 @@ const Main: FC<IMainProps> = () => {
       const currentCount = parseInt(localStorage.getItem(SCORING_COUNT_KEY) || '0', 10) + 1
       localStorage.setItem(SCORING_COUNT_KEY, String(currentCount))
 
-      if (localStorage.getItem(REVIEW_REQUESTED_KEY) === '1') { return }
+      const asked = parseInt(localStorage.getItem(REVIEW_ASKED_KEY) || '0', 10) || 0
+      const next = REVIEW_MILESTONES[asked]
+      if (next === undefined) { return }
       const score = readScore(answerText)
-      if (currentCount < SCORING_TRIGGER_COUNT || score < REVIEW_MIN_SCORE || score > 20) { return }
+      if (currentCount < next || score < REVIEW_MIN_SCORE || score > 20) { return }
 
       const w = window as any
       if (typeof w.CosmosBilling?.requestInAppReview === 'function') {
-        localStorage.setItem(REVIEW_REQUESTED_KEY, '1')
+        // 過ぎた回目はまとめて済みにする(1人に続けて何度も出さない)
+        localStorage.setItem(REVIEW_ASKED_KEY, String(REVIEW_MILESTONES.filter(m => m <= currentCount).length))
         // 点数を見てもらってから出す
         setTimeout(() => {
           try { w.CosmosBilling.requestInAppReview() }
