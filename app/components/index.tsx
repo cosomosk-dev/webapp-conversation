@@ -25,11 +25,11 @@ import { addFileInfos, sortAgentSorts } from '@/utils/tools'
 import { trackEvent } from '@/utils/track'
 
 const SCORING_COUNT_KEY = 'cosmosk_scoring_count'
-// v3(2026/12/7、11/30の決定): 採点に成功した3回目・10回目・30回目で、その回が16点以上なら評価をお願いする。
-// 16点未満なら、次に16点以上を取った回へ持ち越す。何回目まで頼んだかを数で覚える(0=まだ・1=3回目分・2=10回目分・3=30回目分)
-const REVIEW_ASKED_KEY = 'cosmosk_review_asked_v3'
-const REVIEW_MILESTONES = [3, 10, 30]
-const REVIEW_MIN_SCORE = 16 // 20点満点中、この点数以上を取った回にだけ出す(15→16に変更、2026/11/30)
+// v4(2026/12): 「1回きり」をやめ、前回表示から30日以上あけば再度表示。
+// 条件: 15点以上の採点直後(嬉しい瞬間)。評価画面の前に質問は出さない(Google規約対応)。
+const REVIEW_LAST_SHOWN_KEY = 'cosmosk_review_last_shown'
+const REVIEW_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000 // 30日
+const REVIEW_MIN_SCORE = 15 // 20点満点中、この点数以上を取った回にだけ出す
 
 const NOTIFICATION_PROMPTED_KEY = 'cosmosk_notification_prompted'
 
@@ -440,7 +440,8 @@ const Main: FC<IMainProps> = () => {
     } catch { }
   }
 
-  // Google Playの評価ポップアップ(In-App Review)。アプリ版のみ。採点成功3・10・30回目(16点以上の回。未満なら持ち越し)の最大3回
+  // Google Playの評価ポップアップ(In-App Review)。アプリ版のみ。
+  // 条件: 15点以上の採点直後(嬉しい瞬間) かつ 前回表示から30日以上経過。質問は出さない(Google規約)。
   // 実際に出るかはGoogle側の回数制限で決まる(出なくても正常)
   const handleScoringReviewCheck = (userMessage: string, answerText: string) => {
     if (userMessage.trim() === '出題スタート') { return }
@@ -449,17 +450,16 @@ const Main: FC<IMainProps> = () => {
       const currentCount = parseInt(localStorage.getItem(SCORING_COUNT_KEY) || '0', 10) + 1
       localStorage.setItem(SCORING_COUNT_KEY, String(currentCount))
 
-      const asked = parseInt(localStorage.getItem(REVIEW_ASKED_KEY) || '0', 10) || 0
-      const next = REVIEW_MILESTONES[asked]
-      if (next === undefined) { return }
       const score = readScore(answerText)
-      if (currentCount < next || score < REVIEW_MIN_SCORE || score > 20) { return }
+      if (score < REVIEW_MIN_SCORE || score > 20) { return }
+
+      const lastShown = parseInt(localStorage.getItem(REVIEW_LAST_SHOWN_KEY) || '0', 10)
+      if (lastShown > 0 && Date.now() - lastShown < REVIEW_COOLDOWN_MS) { return }
 
       const w = window as any
       if (typeof w.CosmosBilling?.requestInAppReview === 'function') {
-        // 過ぎた回目はまとめて済みにする(1人に続けて何度も出さない)
-        localStorage.setItem(REVIEW_ASKED_KEY, String(REVIEW_MILESTONES.filter(m => m <= currentCount).length))
-        // 点数を見てもらってから出す
+        localStorage.setItem(REVIEW_LAST_SHOWN_KEY, String(Date.now()))
+        // 点数を見てもらってから出す(質問は出さず直接レビュー画面を開く)
         setTimeout(() => {
           try { w.CosmosBilling.requestInAppReview() }
           catch { }
