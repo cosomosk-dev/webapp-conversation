@@ -87,6 +87,17 @@ const Sidebar: FC<ISidebarProps> = ({
       {/* <a className="flex flex-shrink-0 p-4" href="https://langgenius.ai/" target="_blank">
         <Card><div className="flex flex-row items-center"><ChatBubbleOvalLeftEllipsisSolidIcon className="text-primary-600 h-6 w-6 mr-2" /><span>LangGenius</span></div></Card>
       </a> */}
+      <div className="flex flex-shrink-0 px-4 pb-2">
+        <a
+          href="https://play.google.com/store/apps/details?id=com.cosmosk.app"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="block w-full text-center text-[12.5px] font-bold py-2 rounded-lg hover:bg-gray-50"
+          style={{ color: '#b8860b', border: '1px solid #e7e0d0' }}
+        >
+          ★ レビューを書く
+        </a>
+      </div>
       <div className="flex flex-shrink-0 pr-4 pb-4 pl-4">
         <div className="text-gray-400 font-normal text-xs">© {copyRight} {(new Date()).getFullYear()}</div>
       </div>
