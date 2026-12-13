@@ -20,6 +20,7 @@ import { ExamResultCard, LineIcon, RUBRIC_HEAD, XIcon, buildExamMessage, examPro
 import { doShare } from '@/app/components/cosmos/share-buttons'
 import type { ExamScores } from '@/app/components/cosmos/exam-card'
 import { SpreadCard } from '@/app/components/cosmos/spread-card'
+import { trackEvent } from '@/utils/track'
 
 // ---- 本試験モード(問44〜46の答案をAIで予想採点) ----
 // 入口は visibleFrom(試験終了の16:00)以降に出す。URLに ?exam=1 を付けると試験前でも出る(動作確認用)。
@@ -214,8 +215,8 @@ const Chat: FC<IChatProps> = ({
           const scoreRe = /(\d{1,2}(?:\.\d+)?)\s*[/／]\s*20/g
           const text = String(last?.content || '')
           let score = -1
-          let m: RegExpExecArray | null
-          while ((m = scoreRe.exec(text)) !== null) { score = Number(m[1]) }
+          // 最後に出てくる「◯/20」を点数として読む(動きは前と同じ。コミット前の検査に通る書き方に直しただけ)
+          for (const m of text.matchAll(scoreRe)) { score = Number(m[1]) }
           if (n >= 1 && score >= 15 && score <= 20) {
             setShowReviewLink(true)
           }
@@ -670,6 +671,17 @@ const Chat: FC<IChatProps> = ({
                 ))}
               </ol>
             )}
+            {/* 「★ レビューで応援する」の細い1行(2026/12/13)。ホームの「保存した問題・使い方」の下に常設 */}
+            <a
+              href="https://play.google.com/store/apps/details?id=com.cosmosk.app"
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => trackEvent('review_tap', { place: 'home' })}
+              className="mt-3 flex items-center justify-center rounded-full px-4 text-[15px] font-extrabold"
+              style={{ minHeight: 46, border: '1.5px solid #C9A227', background: '#FFFBEC', color: '#7A5B00' }}
+            >
+              ★ レビューで応援する ›
+            </a>
             <div className="mt-3 text-center text-[11.5px] text-gray-500">
               {premium ? '採点し放題プランをご利用中' : <>AI採点は無料で{FREE_LIMIT}回(<b style={{ color: GOLD }}>あと{remaining}回</b>)</>}
             </div>
