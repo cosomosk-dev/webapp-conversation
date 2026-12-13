@@ -26,10 +26,10 @@ import { trackEvent } from '@/utils/track'
 
 const SCORING_COUNT_KEY = 'cosmosk_scoring_count'
 // v4(2026/12): 「1回きり」をやめ、前回表示から30日以上あけば再度表示。
-// 条件: 15点以上の採点直後(嬉しい瞬間)。評価画面の前に質問は出さない(Google規約対応)。
+// 条件: 16点以上の採点直後(嬉しい瞬間)。評価画面の前に質問は出さない(Google規約対応)。
 const REVIEW_LAST_SHOWN_KEY = 'cosmosk_review_last_shown'
 const REVIEW_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000 // 30日
-const REVIEW_MIN_SCORE = 15 // 20点満点中、この点数以上を取った回にだけ出す
+const REVIEW_MIN_SCORE = 16 // 20点満点中、この点数以上を取った回にだけ出す(11/30に15→16へ上げた。そのまま)
 
 const NOTIFICATION_PROMPTED_KEY = 'cosmosk_notification_prompted'
 
@@ -441,7 +441,7 @@ const Main: FC<IMainProps> = () => {
   }
 
   // Google Playの評価ポップアップ(In-App Review)。アプリ版のみ。
-  // 条件: 15点以上の採点直後(嬉しい瞬間) かつ 前回表示から30日以上経過。質問は出さない(Google規約)。
+  // 条件: 16点以上の採点直後(嬉しい瞬間) かつ 前回表示から30日以上経過。質問は出さない(Google規約)。
   // 実際に出るかはGoogle側の回数制限で決まる(出なくても正常)
   const handleScoringReviewCheck = (userMessage: string, answerText: string) => {
     if (userMessage.trim() === '出題スタート') { return }
