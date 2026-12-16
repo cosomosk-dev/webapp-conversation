@@ -20,7 +20,7 @@ import { ExamResultCard, LineIcon, RUBRIC_HEAD, XIcon, buildExamMessage, examPro
 import { doShare } from '@/app/components/cosmos/share-buttons'
 import type { ExamScores } from '@/app/components/cosmos/exam-card'
 import { SpreadCard } from '@/app/components/cosmos/spread-card'
-import { trackEvent } from '@/utils/track'
+import { buyWithTracking, trackEvent } from '@/utils/track'
 
 // ---- 本試験モード(問44〜46の答案をAIで予想採点) ----
 // 入口は visibleFrom(試験終了の16:00)以降に出す。URLに ?exam=1 を付けると試験前でも出る(動作確認用)。
@@ -767,7 +767,7 @@ const Chat: FC<IChatProps> = ({
                   {canBuyPass && (
                     <>
                       <button
-                        onClick={() => { trackEvent('buy_tap', { plan: 'exam_pass' }); try { (window as any).CosmosBilling.subscribeExamPass() } catch { } }}
+                        onClick={() => buyWithTracking('exam_pass', () => (window as any).CosmosBilling.subscribeExamPass())}
                         className="w-full py-3 px-3 rounded-2xl mb-2"
                         style={{ background: NAVY, color: GOLD_LIGHT }}
                       >
@@ -778,7 +778,7 @@ const Chat: FC<IChatProps> = ({
                     </>
                   )}
                   <button
-                    onClick={() => { trackEvent('buy_tap', { plan: 'monthly' }); try { (window as any).CosmosBilling.subscribe() } catch { } }}
+                    onClick={() => buyWithTracking('monthly', () => (window as any).CosmosBilling.subscribe())}
                     className="w-full py-2 rounded-full text-sm font-bold mb-2"
                     style={canBuyPass ? { background: '#fff', color: NAVY, border: `1.5px solid ${NAVY}` } : { background: NAVY, color: GOLD_LIGHT }}
                   >

@@ -18,3 +18,53 @@ export const trackEvent = (name: string, props?: Record<string, string | number 
   }
   catch { }
 }
+
+/**
+ * 購入ボタンを押したあとの結果を数える(アプリ側は成功した時しか知らせてこないので、Web側で見分ける)。
+ *   buy_tap    … 押した
+ *   buy_result … ok=買えた / closed=購入画面は開いたが買わずに戻った(エラーで閉じた場合も含む)
+ *                no_screen=押して15秒たっても購入画面が開いた様子がない / error=アプリの関数が失敗
+ * どちらも plan(exam_pass / monthly)つき。個人の情報は送らない。
+ */
+let stopWatch: (() => void) | null = null
+export const buyWithTracking = (plan: 'exam_pass' | 'monthly', open: () => void) => {
+  stopWatch?.()
+  trackEvent('buy_tap', { plan })
+  let opened = false
+  let timer: ReturnType<typeof setTimeout>
+  const onPremium = () => {
+    try { if (localStorage.getItem('cosmosk_premium') === '1') { finish('ok') } }
+    catch { }
+  }
+  const onLeave = () => {
+    opened = true
+    clearTimeout(timer)
+  }
+  // 戻ってきてから反映まで少し待つ(買えた知らせは数秒おくれて届くことがある)
+  const onBack = () => {
+    if (!opened) { return }
+    clearTimeout(timer)
+    timer = setTimeout(() => finish('closed'), 12000)
+  }
+  const onVisibility = () => (document.hidden ? onLeave() : onBack())
+  const stop = () => {
+    clearTimeout(timer)
+    window.removeEventListener('cosmosk_premium_changed', onPremium)
+    window.removeEventListener('blur', onLeave)
+    window.removeEventListener('focus', onBack)
+    document.removeEventListener('visibilitychange', onVisibility)
+    stopWatch = null
+  }
+  function finish(result: string) {
+    stop()
+    trackEvent('buy_result', { plan, result })
+  }
+  window.addEventListener('cosmosk_premium_changed', onPremium)
+  window.addEventListener('blur', onLeave)
+  window.addEventListener('focus', onBack)
+  document.addEventListener('visibilitychange', onVisibility)
+  timer = setTimeout(() => finish('no_screen'), 15000)
+  stopWatch = stop
+  try { open() }
+  catch { finish('error') }
+}
