@@ -56,6 +56,9 @@ export interface IChatProps {
   fileConfig?: FileUpload
 }
 
+// 「試験まで使い放題パス」の販売終了(パスの期限と同じ 2027/11/30 いっぱい・日本時間)
+const EXAM_PASS_SALE_END = Date.parse('2027-12-01T00:00:00+09:00')
+
 const Chat: FC<IChatProps> = ({
   chatList,
   feedbackDisabled = false,
@@ -139,6 +142,7 @@ const Chat: FC<IChatProps> = ({
   const [showReviewLink, setShowReviewLink] = React.useState(false)
   const [showPaywall, setShowPaywall] = React.useState(false)
   const [isNativeApp, setIsNativeApp] = React.useState(false)
+  const [canBuyPass, setCanBuyPass] = React.useState(false)
 
   const checkPremium = () => {
     try {
@@ -152,6 +156,8 @@ const Chat: FC<IChatProps> = ({
   const checkNativeRef = React.useRef(() => {
     const detected = !!(window as any).CosmosBilling
     setIsNativeApp(detected)
+    // 「試験まで使い放題パス」は、対応した版のアプリにだけ関数がある。古い版と販売終了後はボタンを出さない
+    setCanBuyPass(typeof (window as any).CosmosBilling?.subscribeExamPass === 'function' && Date.now() < EXAM_PASS_SALE_END)
     return detected
   })
 
@@ -751,22 +757,35 @@ const Chat: FC<IChatProps> = ({
       )}
       {showPaywall && (
         <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 px-6" onClick={() => setShowPaywall(false)}>
-          <div className="w-full max-w-sm bg-white rounded-2xl p-5 shadow-lg text-center" onClick={e => e.stopPropagation()}>
+          <div className="w-full max-w-sm max-h-[92%] overflow-y-auto bg-white rounded-2xl p-5 shadow-lg text-center" onClick={e => e.stopPropagation()}>
             <div className="text-2xl mb-2">🌸</div>
             <div className="text-base font-bold text-gray-800 mb-2">無料の採点（{FREE_LIMIT}回分）は終了しました</div>
-            <div className="text-sm text-gray-600 mb-4">採点し放題プラン（月700円）で、92問すべてを何度でも採点できます。<br />新しい問題を見るのは、このまま無料で続けられます。</div>
+            <div className="text-sm text-gray-600 mb-4">{canBuyPass ? '下のどちらかで' : '採点し放題プラン（月700円）で'}、92問すべてを何度でも採点できます。<br />新しい問題を見るのは、このまま無料で続けられます。</div>
             {isNativeApp
               ? (
                 <>
+                  {canBuyPass && (
+                    <>
+                      <button
+                        onClick={() => { trackEvent('buy_tap', { plan: 'exam_pass' }); try { (window as any).CosmosBilling.subscribeExamPass() } catch { } }}
+                        className="w-full py-3 px-3 rounded-2xl mb-2"
+                        style={{ background: NAVY, color: GOLD_LIGHT }}
+                      >
+                        <span className="block text-[15px] font-bold">試験まで使い放題パス<span className="ml-2">2,980円</span></span>
+                        <span className="block text-xs mt-0.5">1回払い・自動更新なし・2027年11月30日まで</span>
+                      </button>
+                      <div className="text-xs text-gray-500 mb-4">月700円のプランの約4か月分の料金です。期限が来たら自動で終わり、追加の請求はありません。</div>
+                    </>
+                  )}
                   <button
-                    onClick={() => { try { (window as any).CosmosBilling.subscribe() } catch { } }}
+                    onClick={() => { trackEvent('buy_tap', { plan: 'monthly' }); try { (window as any).CosmosBilling.subscribe() } catch { } }}
                     className="w-full py-2 rounded-full text-sm font-bold mb-2"
-                    style={{ background: NAVY, color: GOLD_LIGHT }}
+                    style={canBuyPass ? { background: '#fff', color: NAVY, border: `1.5px solid ${NAVY}` } : { background: NAVY, color: GOLD_LIGHT }}
                   >
                     採点し放題プラン（月700円）に登録
                   </button>
                   <div className="text-xs text-gray-500 mb-2">※月額700円・1か月ごとに自動更新されるプランです。いつでも解約でき、次回の更新日より前に解約すれば追加の請求はありません。（試験が終わっても自動では終了しないため、不要になったら解約してください）</div>
-                  <div className="text-xs text-gray-500 mb-2">解約は、iPhoneは「設定」→「サブスクリプション」、Androidは「Google Play」→「定期購入」から。</div>
+                  <div className="text-xs text-gray-500 mb-2">{canBuyPass && '月額プランの'}解約は、iPhoneは「設定」→「サブスクリプション」、Androidは「Google Play」→「定期購入」から。</div>
                   <div className="text-xs mb-4"><a href="/terms" className="text-blue-600 underline">利用規約</a><span className="mx-1 text-gray-400">・</span><a href="/privacy" className="text-blue-600 underline">プライバシーポリシー</a></div>
                 </>
               )

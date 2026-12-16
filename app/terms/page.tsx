@@ -29,6 +29,17 @@ export default function TermsPage() {
       </ul>
       <p className="mb-4">試験が終わっても自動では終了しないため、不要になった場合はご自身で解約してください。</p>
 
+      <h2 className="mb-2 mt-8 text-lg font-bold">2-2. 試験まで使い放題パス（1回払い・Android版のみ）</h2>
+      <ul className="mb-4 list-disc pl-6">
+        <li>名称：試験まで使い放題パス</li>
+        <li>料金：2,980円（税込）・1回払い。自動更新はありません</li>
+        <li>期間：購入した日から2027年11月30日まで。期限が来ると自動で終了し、追加の請求はありません</li>
+        <li>内容：期間中、採点し放題プランと同じくAI採点を何度でも利用できます</li>
+        <li>お支払い：購入を確定したときに、Google Playのアカウントに請求されます</li>
+        <li>返金：購入後の返金は、Google Playの規約と手続きに従います。当方が直接返金することはできません</li>
+        <li>月額の採点し放題プランに加入中の方がパスを購入しても、月額プランは自動では解約されません。不要な場合はご自身で解約してください</li>
+      </ul>
+
       <h2 className="mb-2 mt-8 text-lg font-bold">3. 答案と記録について</h2>
       <p className="mb-2">入力された答案は、採点のためにAI処理基盤に送信されます。答案に氏名・住所などの個人情報を入力しないでください。お気に入りなどの記録は利用者の端末の中だけに保存され、アプリの削除や端末の初期化で消えた記録を当方が復元することはできません。</p>
       <p className="mb-4">個人情報の取り扱いは、<a href="/privacy" className="underline">プライバシーポリシー</a>に定めます。</p>
@@ -61,7 +72,7 @@ export default function TermsPage() {
       <p className="mb-1">提供者：加藤 貴大（行政書士）</p>
       <p className="mb-4">メール：taka.sr01@gmail.com</p>
 
-      <p className="mt-10 text-xs text-gray-500">制定日：2026年11月9日</p>
+      <p className="mt-10 text-xs text-gray-500">制定日：2026年11月9日／改定日：2026年12月16日</p>
     </main>
   )
 }
