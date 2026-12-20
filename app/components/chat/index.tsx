@@ -59,6 +59,37 @@ export interface IChatProps {
 // 「試験まで使い放題パス」の販売終了(パスの期限と同じ 2027/11/30 いっぱい・日本時間)
 const EXAM_PASS_SALE_END = Date.parse('2027-12-01T00:00:00+09:00')
 
+// ---- 無料で見られる問題(新規ユーザーは固定の5問まで) ----
+// 2026/12/20: これ以降に初めて開いた人は、無料で見られる問題を固定の5問にする。
+// Dify側は「無料出題スタート」を受けると5問(7・13・57・74・85)だけから出す。
+// それより前から使っている人(端末に何かしら記録が残っている人)は、今までどおり全問無料のまま。
+export const ACCESS_KEY = 'cosmosk_access'
+export const FREE_Q_LIMIT = 5
+export const FREE_Q_KEY = 'cosmosk_free_q_used'
+export const FREE_START_QUERY = '無料出題スタート'
+const LEGACY_KEYS = ['cosmosk_free_used', 'cosmosk_grade_success', 'cosmosk_favs', 'cosmosk_premium', 'cosmosk_stats', 'cosmosk_whatsnew_seen', 'cosmosk_sample_seen', 'cosmosk_review_prompt_shown', EXAM_SCORES_KEY, EXAM_MC_KEY]
+export const resolveAccessMode = (): 'full' | 'free5' => {
+  try {
+    const v = localStorage.getItem(ACCESS_KEY)
+    if (v === 'full' || v === 'free5') { return v }
+    const returning = LEGACY_KEYS.some(k => localStorage.getItem(k) !== null)
+    const mode = returning ? 'full' : 'free5'
+    localStorage.setItem(ACCESS_KEY, mode)
+    return mode
+  }
+  catch { return 'full' }
+}
+// Difyに送る文面(画面の表示は「出題スタート」のまま)
+export const toServerQuery = (message: string): string => {
+  try {
+    if (message.trim() === '出題スタート' && localStorage.getItem('cosmosk_premium') !== '1' && localStorage.getItem(ACCESS_KEY) === 'free5') { return FREE_START_QUERY }
+  }
+  catch { }
+  return message
+}
+// 会話の履歴をDifyから読み直したとき、「無料出題スタート」を画面用の「出題スタート」に戻す
+export const toDisplayQuery = (q: string): string => ((q || '').trim() === FREE_START_QUERY ? '出題スタート' : q)
+
 const Chat: FC<IChatProps> = ({
   chatList,
   feedbackDisabled = false,
@@ -143,6 +174,9 @@ const Chat: FC<IChatProps> = ({
   const [showPaywall, setShowPaywall] = React.useState(false)
   const [isNativeApp, setIsNativeApp] = React.useState(false)
   const [canBuyPass, setCanBuyPass] = React.useState(false)
+  const [limitedQ, setLimitedQ] = React.useState(false) // 新規ユーザー(無料で見られる問題は5問まで)
+  const [freeQUsed, setFreeQUsed] = React.useState(0)
+  const [paywallReason, setPaywallReason] = React.useState<'grade' | 'question'>('grade')
 
   const checkPremium = () => {
     try {
@@ -162,6 +196,10 @@ const Chat: FC<IChatProps> = ({
   })
 
   useEffect(() => {
+    // 他の初期化(お知らせ・見本の既読など)より先に判定する
+    setLimitedQ(resolveAccessMode() === 'free5')
+    try { setFreeQUsed(Number(localStorage.getItem(FREE_Q_KEY)) || 0) }
+    catch { }
     setUsedToday(readUsed())
     checkPremium()
     const checkNative = checkNativeRef.current
@@ -326,11 +364,28 @@ const Chat: FC<IChatProps> = ({
     // 本試験モード(本試験 問44 採点：…)は無料枠を消費しない・返金ロジックにも乗せない
     const isExamSend = !!examProblemOf(trimmedQuery)
     const isAnswerSend = trimmedQuery !== '出題スタート' && !isExamSend
+    // 新規ユーザーは、無料で出せる問題が5問まで(6問目から購入画面)
+    if (trimmedQuery === '出題スタート' && !premium && limitedQ) {
+      let qUsed = 0
+      try { qUsed = Number(localStorage.getItem(FREE_Q_KEY)) || 0 }
+      catch { }
+      if (qUsed >= FREE_Q_LIMIT) {
+        setFreeQUsed(qUsed)
+        checkNativeRef.current()
+        setPaywallReason('question')
+        setShowPaywall(true)
+        return
+      }
+      try { localStorage.setItem(FREE_Q_KEY, String(qUsed + 1)) }
+      catch { }
+      setFreeQUsed(qUsed + 1)
+    }
     if (isAnswerSend && !premium) {
       const used = readUsed()
       if (used >= FREE_LIMIT) {
         setUsedToday(used)
         checkNativeRef.current()
+        setPaywallReason('grade')
         setShowPaywall(true)
         return
       }
@@ -689,7 +744,7 @@ const Chat: FC<IChatProps> = ({
               ★ レビューで応援する ›
             </a>
             <div className="mt-3 text-center text-[11.5px] text-gray-500">
-              {premium ? '採点し放題プランをご利用中' : <>AI採点は無料で{FREE_LIMIT}回(<b style={{ color: GOLD }}>あと{remaining}回</b>)</>}
+              {premium ? '採点し放題プランをご利用中' : <>AI採点は無料で{FREE_LIMIT}回(<b style={{ color: GOLD }}>あと{remaining}回</b>){limitedQ && <> ・ 問題は無料で{FREE_Q_LIMIT}問(<b style={{ color: GOLD }}>あと{Math.max(0, FREE_Q_LIMIT - freeQUsed)}問</b>)</>}</>}
             </div>
             <SpreadCard className="mt-4" n={stats.n} avg={avg} freeLimit={FREE_LIMIT} />
             <a href="/about" className="mt-3 flex items-center gap-3 bg-white rounded-2xl px-4 py-3" style={{ border: '1px solid #e7e0d0' }}>
@@ -759,8 +814,8 @@ const Chat: FC<IChatProps> = ({
         <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 px-6" onClick={() => setShowPaywall(false)}>
           <div className="w-full max-w-sm max-h-[92%] overflow-y-auto bg-white rounded-2xl p-5 shadow-lg text-center" onClick={e => e.stopPropagation()}>
             <div className="text-2xl mb-2">🌸</div>
-            <div className="text-base font-bold text-gray-800 mb-2">無料の採点（{FREE_LIMIT}回分）は終了しました</div>
-            <div className="text-sm text-gray-600 mb-4">{canBuyPass ? '下のどちらかで' : '採点し放題プラン（月700円）で'}、92問すべてを何度でも採点できます。<br />新しい問題を見るのは、このまま無料で続けられます。</div>
+            <div className="text-base font-bold text-gray-800 mb-2">{paywallReason === 'question' ? `無料で解ける問題（${FREE_Q_LIMIT}問）は終了しました` : `無料の採点（${FREE_LIMIT}回分）は終了しました`}</div>
+            <div className="text-sm text-gray-600 mb-4">{canBuyPass ? '下のどちらかで' : '採点し放題プラン（月700円）で'}、92問すべてを何度でも{paywallReason === 'question' ? '解いて採点' : '採点'}できます。{!limitedQ && <><br />新しい問題を見るのは、このまま無料で続けられます。</>}</div>
             {isNativeApp
               ? (
                 <>
