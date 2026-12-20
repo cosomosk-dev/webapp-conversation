@@ -13,7 +13,7 @@ import { fetchAppParams, fetchChatList, fetchConversations, generationConversati
 import type { ChatItem, ConversationItem, Feedbacktype, PromptConfig, VisionFile, VisionSettings } from '@/types/app'
 import type { FileUpload } from '@/app/components/base/file-uploader-in-attachment/types'
 import { Resolution, TransferMethod, WorkflowRunningStatus } from '@/types/app'
-import Chat from '@/app/components/chat'
+import Chat, { toDisplayQuery, toServerQuery } from '@/app/components/chat'
 import { setLocaleOnClient } from '@/i18n/client'
 import useBreakpoints, { MediaType } from '@/hooks/use-breakpoints'
 import Loading from '@/app/components/base/loading'
@@ -151,7 +151,7 @@ const Main: FC<IMainProps> = () => {
         data.forEach((item: any) => {
           newChatList.push({
             id: `question-${item.id}`,
-            content: item.query,
+            content: toDisplayQuery(item.query),
             isAnswer: false,
             message_files: item.message_files?.filter((file: any) => file.belongs_to === 'user') || [],
 
@@ -361,7 +361,7 @@ const Main: FC<IMainProps> = () => {
       data.forEach((item: any) => {
         newChatList.push({
           id: `question-${item.id}`,
-          content: item.query,
+          content: toDisplayQuery(item.query),
           isAnswer: false,
           message_files: item.message_files?.filter((file: any) => file.belongs_to === 'user') || [],
         })
@@ -494,7 +494,7 @@ const Main: FC<IMainProps> = () => {
 
     const data: Record<string, any> = {
       inputs: toServerInputs,
-      query: message,
+      query: toServerQuery(message), // 新規ユーザーの「出題スタート」はDifyに「無料出題スタート」として送る(固定の5問から出る)
       conversation_id: isNewConversation ? null : currConversationId,
     }
 
