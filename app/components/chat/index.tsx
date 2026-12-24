@@ -1038,6 +1038,10 @@ const Chat: FC<IChatProps> = ({
         return (
           <div className={wrapClass} style={wrapStyle}>
             {infoLine}
+            {/* まだ1回も採点していない人向けのひと言(2026/12/24)。白紙で帰る人が多いので、書くハードルを下げる */}
+            {questionReady && stats.n === 0 && !query.trim() && (
+              <div className="text-[11.5px] text-center mb-1.5 leading-[1.5]" style={{ color: '#6b6250' }}>わからなくても大丈夫。<b style={{ color: NAVY }}>キーワードだけ</b>送れば、解答例と解説が読めます</div>
+            )}
             {questionReady
               ? <button type="button" onClick={openSheet} className="w-full text-[15px] font-bold rounded-xl px-4 py-3.5" style={navyBtn}>✏️ 答案を書く{query.trim() ? '(続きから)' : ''}</button>
               : <button type="button" onClick={() => suggestionClick('出題スタート')} className="w-full text-[14px] font-bold rounded-xl px-4 py-3" style={navyBtn}>▶ 問題を出す</button>}
@@ -1126,6 +1130,13 @@ const Chat: FC<IChatProps> = ({
             </div>
           </div>
           <div className="shrink-0 pt-2 bg-white" style={{ borderTop: '1px solid #e7e0d0', paddingBottom: keyboardOffset > 0 ? '8px' : 'calc(env(safe-area-inset-bottom, 0px) + 8px)' }}>
+            {/* 何も書いていない間だけ出す案内(2026/12/24)。書き始めたら消えて、入力の場所を広く使う */}
+            {!query.trim() && (
+              <div className="px-4 mb-1.5 w-full max-w-[794px] mx-auto text-[11.5px] leading-[1.6]" style={{ color: '#6b6250' }}>
+                <div>💡 <b style={{ color: NAVY }}>キーワードだけでもOK。</b>足りない所と、解答例・解説が返ってきます</div>
+                <div>🎤 キーボードのマイクを押せば、声でも入力できます</div>
+              </div>
+            )}
             <div className="flex items-end gap-2 px-3.5 w-full max-w-[794px] mx-auto">
               <div className="flex-1 min-w-0 rounded-2xl border-[1.5px] px-2 py-1" style={{ borderColor: GOLD }}>
                 <Textarea
@@ -1135,7 +1146,7 @@ const Chat: FC<IChatProps> = ({
                   onChange={handleContentChange}
                   onKeyUp={handleKeyUp}
                   onKeyDown={handleKeyDown}
-                  placeholder='答案を40字以内で入力'
+                  placeholder='答案を40字以内で入力(短くてもOK)'
                   autoSize={{ minRows: 3, maxRows: 5 }}
                 />
               </div>
