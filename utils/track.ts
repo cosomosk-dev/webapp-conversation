@@ -37,8 +37,12 @@ const markBuyTried = (tried: boolean) => {
 }
 
 let stopWatch: (() => void) | null = null
-export const buyWithTracking = (plan: 'exam_pass' | 'monthly', open: () => void) => {
+// onResult: 画面に「開いています／まだ完了していません」を出すための知らせ(opening → ok / closed / no_screen / error)
+export type BuyState = 'opening' | 'ok' | 'closed' | 'no_screen' | 'error'
+export const buyWithTracking = (plan: 'exam_pass' | 'monthly', open: () => void, onResult?: (state: BuyState) => void) => {
   stopWatch?.()
+  try { onResult?.('opening') }
+  catch { }
   trackEvent('buy_tap', { plan })
   markBuyTried(true)
   let opened = false
@@ -70,6 +74,8 @@ export const buyWithTracking = (plan: 'exam_pass' | 'monthly', open: () => void)
     stop()
     if (result === 'ok') { markBuyTried(false) }
     trackEvent('buy_result', { plan, result })
+    try { onResult?.(result as BuyState) }
+    catch { }
   }
   window.addEventListener('cosmosk_premium_changed', onPremium)
   window.addEventListener('blur', onLeave)

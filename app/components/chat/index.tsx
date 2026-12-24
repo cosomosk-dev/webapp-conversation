@@ -21,6 +21,7 @@ import { doShare } from '@/app/components/cosmos/share-buttons'
 import type { ExamScores } from '@/app/components/cosmos/exam-card'
 import { SpreadCard } from '@/app/components/cosmos/spread-card'
 import { BUY_TRIED_KEY, buyWithTracking, trackEvent } from '@/utils/track'
+import type { BuyState } from '@/utils/track'
 import { buyFixedNotice } from '@/utils/buy-fixed'
 
 // ---- 本試験モード(問44〜46の答案をAIで予想採点) ----
@@ -633,6 +634,11 @@ const Chat: FC<IChatProps> = ({
     setShowWhatsNew(false)
   }
   // 採点の見本(初めて開いた人に1回だけ自動で出す。ホームの「採点の見本を見る」からはいつでも開ける)
+  // 購入ボタンを押したあとの様子(2026/12/25)。押しても何も起きないように見えるのを防ぐ。買えたら課金の画面ごと閉じる
+  const [buyState, setBuyState] = React.useState<BuyState | null>(null)
+  useEffect(() => {
+    if (showPaywall) { setBuyState(null) }
+  }, [showPaywall])
   const SAMPLE_KEY = 'cosmosk_sample_seen'
   const [showSample, setShowSample] = React.useState(false)
   const [sampleScrolled, setSampleScrolled] = React.useState(false)
@@ -877,7 +883,7 @@ const Chat: FC<IChatProps> = ({
                   {canBuyPass && (
                     <>
                       <button
-                        onClick={() => buyWithTracking('exam_pass', () => (window as any).CosmosBilling.subscribeExamPass())}
+                        onClick={() => buyWithTracking('exam_pass', () => (window as any).CosmosBilling.subscribeExamPass(), setBuyState)}
                         className="w-full py-3 px-3 rounded-2xl mb-2"
                         style={{ background: NAVY, color: GOLD_LIGHT }}
                       >
@@ -888,12 +894,23 @@ const Chat: FC<IChatProps> = ({
                     </>
                   )}
                   <button
-                    onClick={() => buyWithTracking('monthly', () => (window as any).CosmosBilling.subscribe())}
+                    onClick={() => buyWithTracking('monthly', () => (window as any).CosmosBilling.subscribe(), setBuyState)}
                     className="w-full py-2 rounded-full text-sm font-bold mb-2"
                     style={canBuyPass ? { background: '#fff', color: NAVY, border: `1.5px solid ${NAVY}` } : { background: NAVY, color: GOLD_LIGHT }}
                   >
                     採点し放題プラン（月700円）に登録
                   </button>
+                  {buyState === 'opening' && (
+                    <div className="text-xs rounded-xl px-3 py-2 mb-2 text-left" style={{ background: '#f6f3ec', color: NAVY }}>Google Playの購入画面を開いています…</div>
+                  )}
+                  {(buyState === 'no_screen' || buyState === 'error' || buyState === 'closed') && (
+                    <div className="text-xs rounded-xl px-3 py-2 mb-2 text-left leading-relaxed" style={{ background: '#fff4f2', color: '#8a1c13', border: '1px solid #f1c4bd' }}>
+                      <b>まだ購入は完了していません。</b>
+                      {buyState === 'closed'
+                        ? '途中でエラーが出た時は、少し時間をおいて、もう一度お試しください。'
+                        : '購入画面が出ない時は、Google Playストアのアプリを最新にして、このアプリを開き直してから、もう一度お試しください。'}
+                    </div>
+                  )}
                   <div className="text-xs text-gray-500 mb-2">※月額700円・1か月ごとに自動更新されるプランです。いつでも解約でき、次回の更新日より前に解約すれば追加の請求はありません。（試験が終わっても自動では終了しないため、不要になったら解約してください）</div>
                   <div className="text-xs text-gray-500 mb-2">{canBuyPass && '月額プランの'}解約は、iPhoneは「設定」→「サブスクリプション」、Androidは「Google Play」→「定期購入」から。</div>
                   <div className="text-xs mb-4"><a href="/terms" className="text-blue-600 underline">利用規約</a><span className="mx-1 text-gray-400">・</span><a href="/privacy" className="text-blue-600 underline">プライバシーポリシー</a></div>
