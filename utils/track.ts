@@ -26,10 +26,21 @@ export const trackEvent = (name: string, props?: Record<string, string | number 
  *                no_screen=押して15秒たっても購入画面が開いた様子がない / error=アプリの関数が失敗
  * どちらも plan(exam_pass / monthly)つき。個人の情報は送らない。
  */
+// 購入ボタンを押したのに買えていない端末の印(不具合を直した時に、その端末だけにお知らせを出すため。買えたら消す)
+export const BUY_TRIED_KEY = 'cosmosk_buy_tried'
+const markBuyTried = (tried: boolean) => {
+  try {
+    if (tried) { localStorage.setItem(BUY_TRIED_KEY, String(Date.now())) }
+    else { localStorage.removeItem(BUY_TRIED_KEY) }
+  }
+  catch { }
+}
+
 let stopWatch: (() => void) | null = null
 export const buyWithTracking = (plan: 'exam_pass' | 'monthly', open: () => void) => {
   stopWatch?.()
   trackEvent('buy_tap', { plan })
+  markBuyTried(true)
   let opened = false
   let timer: ReturnType<typeof setTimeout>
   const onPremium = () => {
@@ -57,6 +68,7 @@ export const buyWithTracking = (plan: 'exam_pass' | 'monthly', open: () => void)
   }
   function finish(result: string) {
     stop()
+    if (result === 'ok') { markBuyTried(false) }
     trackEvent('buy_result', { plan, result })
   }
   window.addEventListener('cosmosk_premium_changed', onPremium)

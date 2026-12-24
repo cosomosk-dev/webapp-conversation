@@ -20,7 +20,8 @@ import { ExamResultCard, LineIcon, RUBRIC_HEAD, XIcon, buildExamMessage, examPro
 import { doShare } from '@/app/components/cosmos/share-buttons'
 import type { ExamScores } from '@/app/components/cosmos/exam-card'
 import { SpreadCard } from '@/app/components/cosmos/spread-card'
-import { buyWithTracking, trackEvent } from '@/utils/track'
+import { BUY_TRIED_KEY, buyWithTracking, trackEvent } from '@/utils/track'
+import { buyFixedNotice } from '@/utils/buy-fixed'
 
 // ---- 本試験モード(問44〜46の答案をAIで予想採点) ----
 // 入口は visibleFrom(試験終了の16:00)以降に出す。URLに ?exam=1 を付けると試験前でも出る(動作確認用)。
@@ -67,6 +68,9 @@ export const ACCESS_KEY = 'cosmosk_access'
 export const FREE_Q_LIMIT = 5
 export const FREE_Q_KEY = 'cosmosk_free_q_used'
 export const FREE_START_QUERY = '無料出題スタート'
+// 購入の不具合が直った版の公開日時。空の間は、だれにもお知らせを出さない(例: '2026-12-26T18:00:00+09:00')
+const BUYFIX_AT = { android: '', ios: '' }
+const APP_STORE_URL = 'https://play.google.com/store/apps/details?id=com.cosmosk.app'
 const LEGACY_KEYS = ['cosmosk_free_used', 'cosmosk_grade_success', 'cosmosk_favs', 'cosmosk_premium', 'cosmosk_stats', 'cosmosk_whatsnew_seen', 'cosmosk_sample_seen', 'cosmosk_review_prompt_shown', EXAM_SCORES_KEY, EXAM_MC_KEY]
 export const FREE5_NOTICE_KEY = 'cosmosk_free5_notice_seen'
 // 前から使っている人か(端末に何かしら記録が残っているか)。お知らせを出すかの判定に使う
@@ -230,6 +234,28 @@ const Chat: FC<IChatProps> = ({
       clearInterval(retryTimer)
       clearTimeout(cleanupTimer)
     }
+  }, [])
+  // 購入ボタンを押したのに買えていない端末だけに「直りました」のお知らせを1回出す。
+  // BUYFIX_AT が空の間は、だれにも出ない(アプリ側の準備を待つため、開いて5秒後に見る)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      buyFixedNotice({
+        at: BUYFIX_AT,
+        tried: BUY_TRIED_KEY,
+        inApp: !!(window as any).CosmosBilling,
+        paid: () => localStorage.getItem('cosmosk_premium') === '1',
+        androidUrl: APP_STORE_URL,
+        iosUrl: '',
+        open: (url) => { window.location.href = url },
+        track: name => trackEvent(name),
+        bg: '#1b3160',
+        fg: '#f4e7c8',
+        title: '購入できるようになりました',
+        body: '前に購入がうまくいかなかった方へ。\nご迷惑をおかけしました。\n\nアプリを最新版に更新してから、\nもう一度お試しください。',
+        button: 'ストアを開いて更新する',
+      })
+    }, 5200)
+    return () => clearTimeout(timer)
   }, [])
   const remaining = Math.max(0, FREE_LIMIT - usedToday)
   const chargePendingRef = React.useRef(false) // 無料枠を1つ消費した送信(失敗時の返金用)
