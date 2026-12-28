@@ -7,8 +7,8 @@ import { useTranslation } from 'react-i18next'
 import Textarea from 'rc-textarea'
 import Answer from './answer'
 import Question from './question'
-import { CREAM, GOLD, GOLD_LIGHT, GradeCard, NAVY, SERIF, isQuestion } from '@/app/components/cosmos/cards'
-import type { Grade } from '@/app/components/cosmos/cards'
+import { CREAM, GOLD, GOLD_LIGHT, NAVY, SERIF, isQuestion } from '@/app/components/cosmos/cards'
+import { TryCard } from '@/app/components/cosmos/try-card'
 import type { FeedbackFunc } from './type'
 import type { ChatItem, VisionFile, VisionSettings } from '@/types/app'
 import { TransferMethod } from '@/types/app'
@@ -82,6 +82,20 @@ export const isReturningUser = (): boolean => {
   try { returningAtLoad = LEGACY_KEYS.some(k => localStorage.getItem(k) !== null) }
   catch { returningAtLoad = false }
   return returningAtLoad
+}
+// 採点したことがあるか(お知らせと、最初の体験を出すかの判定に使う)
+export const hasGradedBefore = (): boolean => {
+  try {
+    return Number(localStorage.getItem('cosmosk_free_used')) > 0
+      || localStorage.getItem('cosmosk_premium') === '1'
+      || ['cosmosk_grade_success', 'cosmosk_stats', 'cosmosk_favs'].some(k => localStorage.getItem(k) !== null)
+  }
+  catch { return false }
+}
+// 前の会話の続きから開く端末か(その時は、問題や採点結果の上に体験をかぶせない)
+const hasOpenConversation = (): boolean => {
+  try { return Object.values(JSON.parse(localStorage.getItem('conversationIdInfo') || '{}')).some(v => !!v && v !== '-1') }
+  catch { return false }
 }
 export const resolveAccessMode = (): 'full' | 'free5' => {
   try { localStorage.setItem(ACCESS_KEY, 'free5') }
@@ -213,7 +227,8 @@ const Chat: FC<IChatProps> = ({
   useEffect(() => {
     // 他の初期化(お知らせ・見本の既読など)より先に判定する
     try {
-      if (isReturningUser() && localStorage.getItem(FREE5_NOTICE_KEY) === null && localStorage.getItem('cosmosk_premium') !== '1') { setShowFree5Notice(true) }
+      // 一度も採点していない人には出さない(最初に見る画面が「5問になりました」だと、試す前に帰ってしまうため。残りの数はホームに出ている)
+      if (isReturningUser() && hasGradedBefore() && localStorage.getItem(FREE5_NOTICE_KEY) === null && localStorage.getItem('cosmosk_premium') !== '1') { setShowFree5Notice(true) }
     }
     catch { }
     setLimitedQ(resolveAccessMode() === 'free5')
@@ -435,7 +450,10 @@ const Chat: FC<IChatProps> = ({
       chargePendingRef.current = true
       setUsedToday(used + 1)
     }
-    if (isAnswerSend) { gradePendingRef.current = true }
+    if (isAnswerSend) {
+      gradePendingRef.current = true
+      trackEvent('grade_sent')
+    }
     const imageFiles: VisionFile[] = files.filter(file => file.progress !== -1).map(fileItem => ({
       type: 'image',
       transfer_method: fileItem.type,
@@ -527,6 +545,7 @@ const Chat: FC<IChatProps> = ({
   const [sheetOpen, setSheetOpen] = React.useState(false)
   const sheetInputRef = useRef<any>(null)
   const openSheet = () => {
+    trackEvent('answer_open')
     flushSync(() => setSheetOpen(true))
     try { sheetInputRef.current?.focus() }
     catch { }
@@ -633,64 +652,26 @@ const Chat: FC<IChatProps> = ({
     catch { }
     setShowWhatsNew(false)
   }
-  // 採点の見本(初めて開いた人に1回だけ自動で出す。ホームの「採点の見本を見る」からはいつでも開ける)
   // 購入ボタンを押したあとの様子(2026/12/25)。押しても何も起きないように見えるのを防ぐ。買えたら課金の画面ごと閉じる
   const [buyState, setBuyState] = React.useState<BuyState | null>(null)
   useEffect(() => {
     if (showPaywall) { setBuyState(null) }
   }, [showPaywall])
-  const SAMPLE_KEY = 'cosmosk_sample_seen'
-  const [showSample, setShowSample] = React.useState(false)
-  const [sampleScrolled, setSampleScrolled] = React.useState(false)
+  // 「3回押すだけ」の採点体験(2026/12/28)。まだ採点したことがない人に1回だけ自動で出す。ホームのボタンからはいつでも開ける。
+  // 前の「採点の見本」は、読むだけで長く、ここで帰る人が多かったので、押して試せる形に替えた。
+  const TRY_KEY = 'cosmosk_try_seen'
+  const [showTry, setShowTry] = React.useState(false)
   useEffect(() => {
     try {
-      if (localStorage.getItem(SAMPLE_KEY) !== null) { return }
-      const returning = ['cosmosk_free_used', 'cosmosk_grade_success', 'cosmosk_favs', 'cosmosk_premium', 'cosmosk_stats'].some(k => localStorage.getItem(k) !== null)
-      if (returning) { localStorage.setItem(SAMPLE_KEY, '1') }
-      else { setShowSample(true) }
+      if (localStorage.getItem(TRY_KEY) !== null || hasGradedBefore() || hasOpenConversation()) { return }
+      setShowTry(true)
     }
     catch { }
   }, [])
-  const closeSample = () => {
-    try { localStorage.setItem(SAMPLE_KEY, '1') }
+  const closeTry = () => {
+    try { localStorage.setItem(TRY_KEY, '1') }
     catch { }
-    setShowSample(false)
-  }
-  const SAMPLE_GRADE: Grade = {
-    total: 14,
-    rest: [
-      '### 講評',
-      '「誰を被告に」「何を請求するか」の2つを聞く問題です。詐害行為取消権を使うこと、贈与を取り消すことは書けているので、制度の選び方は合っています。落としたのは被告です。訴える相手は、財産を手放した債務者Bではなく、財産を受け取った受益者Cです。ここは平成29年の民法改正で条文に書かれた所で、本試験でも狙われます。もう1つ、「取り戻す」だけでは何を請求するのかが足りません。不動産なら「所有権移転登記の抹消」まで書いて満点です。',
-      '',
-      '### 満点へのひと言',
-      '「Bを被告として」を「Cを被告として」に、「甲土地を取り戻す」を「所有権移転登記の抹消を請求する」に直せば満点です。',
-      '',
-      '### 解答例(20点)',
-      '**Cを被告として、詐害行為取消権に基づき贈与の取消しと所有権移転登記の抹消を請求する。**(42字)',
-      '',
-      '### 解説',
-      '**1. 被告は誰か** — 民法424条の7第1項1号。受益者に対する詐害行為取消請求の訴えは、受益者を被告とします。債務者Bは被告になりません。その代わり、訴えを起こした債権者は、遅滞なく債務者に訴訟告知をしなければなりません(同条2項)。',
-      '',
-      '**2. 何を請求できるか** — 民法424条1項で行為の取消しを、424条の6第1項で、その行為によって受益者に移った財産の返還を、あわせて請求できます。不動産の贈与なら「贈与の取消し」と「所有権移転登記の抹消」の2つです。',
-      '',
-      '**3. 必ず裁判で** — 詐害行為取消権は、裁判所に請求する形でしか使えません(424条1項)。裁判の外でも使える債権者代位権(423条)との大きな違いです。',
-      '',
-      '**4. 登記は誰に戻るか** — 不動産はBの名義に戻るだけで、Aが自分に直接移せとは言えません。自分への直接の引渡しを求められるのは、金銭と動産だけです(424条の9第1項)。',
-      '',
-      '**5. いつまでに** — 債務者が債権者を害すると知って行為をしたことを、債権者が知った時から2年。行為の時から10年(426条)。',
-      '',
-      '### よくある誤答',
-      '- 債務者Bを被告にする(被告は受益者C)',
-      '- 「債権者代位権に基づき」と書く(制度が別です)',
-      '- 「贈与の取消し」だけで、登記の抹消(財産の返還)を落とす',
-      '- 「甲土地をAに移転せよ」と書く(不動産はBの名義に戻るだけ)',
-    ].join('\n'),
-    items: [
-      { mark: 'ng', label: '「Cを被告として」と記述していること', max: 4, got: 0, reason: '「Bを被告として」とあります。被告は受益者Cです。' },
-      { mark: 'ok', label: '「詐害行為取消権に基づき」と記述していること', max: 8, got: 8 },
-      { mark: 'ok', label: '「贈与の取消し」を請求する旨を記述していること', max: 4, got: 4 },
-      { mark: 'part', label: '「所有権移転登記の抹消」を請求する旨を記述していること', max: 4, got: 2, reason: '「取り戻す」とあるだけで、登記の抹消を請求することが書かれていません。' },
-    ],
+    setShowTry(false)
   }
   const daysToExam = (() => {
     const exam = new Date('2026-11-08T00:00:00+09:00').getTime()
@@ -747,26 +728,10 @@ const Chat: FC<IChatProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => { setSampleScrolled(false); setShowSample(true) }}
-              className="mt-2 w-full rounded-full py-2 text-[12.5px] font-bold bg-white"
-              style={{ border: '1px solid #e7e0d0', color: NAVY }}
-            >👀 書く前に、採点と解説の見本を見る</button>
-            {examVisible && (
-              <button
-                type="button"
-                onClick={() => openExam()}
-                disabled={!!isResponding}
-                className={`mt-3 w-full rounded-[20px] px-5 py-4 flex items-center justify-between text-left bg-white ${isResponding ? 'opacity-50' : ''}`}
-                style={{ border: `1.5px solid ${GOLD}`, boxShadow: '0 10px 30px rgba(15,29,56,.10)' }}
-              >
-                <span className="min-w-0">
-                  <span className="block text-[17px] font-bold" style={{ fontFamily: SERIF, color: NAVY }}>📝 本試験の記述を採点(問44〜46)</span>
-                  <span className="block text-[11.5px] mt-0.5 text-gray-500">答案を入力 → AIが20点満点で予想採点 ・ 無料・回数制限なし</span>
-                  <span className="block text-[11px] mt-1 font-bold" style={{ color: GOLD }}>結果はLINE・X・インスタで送れます</span>
-                </span>
-                <span className="shrink-0 w-10 h-10 rounded-full flex items-center justify-center text-base ml-2" style={{ background: NAVY, color: GOLD_LIGHT }}>▶</span>
-              </button>
-            )}
+              onClick={() => setShowTry(true)}
+              className="mt-2.5 w-full rounded-full text-[14px] font-bold bg-white"
+              style={{ minHeight: 46, border: `1.5px solid ${GOLD}`, color: NAVY }}
+            >👆 3回押すだけ：採点と解説を体験する</button>
             <div className="grid grid-cols-2 gap-2.5 mt-3">
               <a href="/favorites" className="bg-white rounded-2xl px-3 py-3 text-[13px] flex items-center gap-2" style={{ border: '1px solid #e7e0d0', color: '#1b2236' }}><span style={{ color: GOLD }}>★</span>保存した問題</a>
               <button onClick={() => setShowHowTo(v => !v)} className="bg-white rounded-2xl px-3 py-3 text-[13px] flex items-center gap-2 text-left" style={{ border: '1px solid #e7e0d0', color: '#1b2236' }}><span>📖</span>使い方</button>
@@ -792,6 +757,22 @@ const Chat: FC<IChatProps> = ({
             <div className="mt-3 text-center text-[11.5px] text-gray-500">
               {premium ? '採点し放題プランをご利用中' : <>AI採点は無料で{FREE_LIMIT}回(<b style={{ color: GOLD }}>あと{remaining}回</b>){limitedQ && <> ・ 問題は無料で{FREE_Q_LIMIT}問(<b style={{ color: GOLD }}>あと{Math.max(0, FREE_Q_LIMIT - freeQUsed)}問</b>)</>}</>}
             </div>
+            {examVisible && (
+              <button
+                type="button"
+                onClick={() => openExam()}
+                disabled={!!isResponding}
+                className={`mt-3 w-full rounded-[20px] px-5 py-4 flex items-center justify-between text-left bg-white ${isResponding ? 'opacity-50' : ''}`}
+                style={{ border: `1.5px solid ${GOLD}`, boxShadow: '0 10px 30px rgba(15,29,56,.10)' }}
+              >
+                <span className="min-w-0">
+                  <span className="block text-[17px] font-bold" style={{ fontFamily: SERIF, color: NAVY }}>📝 本試験の記述を採点(問44〜46)</span>
+                  <span className="block text-[11.5px] mt-0.5 text-gray-500">答案を入力 → AIが20点満点で予想採点 ・ 無料・回数制限なし</span>
+                  <span className="block text-[11px] mt-1 font-bold" style={{ color: GOLD }}>結果はLINE・X・インスタで送れます</span>
+                </span>
+                <span className="shrink-0 w-10 h-10 rounded-full flex items-center justify-center text-base ml-2" style={{ background: NAVY, color: GOLD_LIGHT }}>▶</span>
+              </button>
+            )}
             <SpreadCard className="mt-4" n={stats.n} avg={avg} freeLimit={FREE_LIMIT} />
             <a href="/about" className="mt-3 flex items-center gap-3 bg-white rounded-2xl px-4 py-3" style={{ border: '1px solid #e7e0d0' }}>
               <span className="w-9 h-9 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0" style={{ background: NAVY, color: GOLD_LIGHT, border: `1.5px solid ${GOLD}` }}>監修</span>
@@ -836,40 +817,13 @@ const Chat: FC<IChatProps> = ({
           </div>
         </div>
       )}
-      {showSample && !showWhatsNew && !showPaywall && !hasUserMessage && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 px-3 py-4" onClick={closeSample}>
-          <div className="w-full max-w-sm h-full max-h-[720px] flex flex-col rounded-2xl overflow-hidden shadow-xl" style={{ background: CREAM }} onClick={e => e.stopPropagation()}>
-            <div className="shrink-0 px-4 pt-3.5 pb-3 text-center" style={{ background: 'linear-gradient(160deg,#0f1d38 0%,#1b3160 100%)' }}>
-              <div className="text-[11.5px] font-bold" style={{ color: GOLD_LIGHT }}>👀 採点と解説の見本</div>
-              <div className="mt-0.5 text-[18px] font-bold leading-snug" style={{ fontFamily: SERIF, color: '#f4e7c8' }}>40字書くと、ここまで返ってきます</div>
-              <div className="mt-2 grid grid-cols-4 gap-1 text-[10.5px] font-bold leading-tight">
-                {['20点満点\nで採点', '基準ごと\nの理由', '条文つき\nの解説', '解答例と\n誤答例'].map((t, i) => (
-                  <span key={i} className="rounded-lg py-1.5 whitespace-pre-line" style={{ background: 'rgba(241,215,154,.14)', color: GOLD_LIGHT, border: '1px solid rgba(241,215,154,.35)' }}>{t}</span>
-                ))}
-              </div>
-            </div>
-            <div className="relative flex-1 min-h-0">
-              <div className="h-full overflow-y-auto px-3.5 pt-3 pb-12" onScroll={(e) => { if (e.currentTarget.scrollTop > 40) { setSampleScrolled(true) } }}>
-                <div className="rounded-xl bg-white px-3 py-2.5 text-[12.5px] leading-relaxed text-gray-700" style={{ border: '1px solid #e7e0d0' }}>
-                  <div className="text-[11px] font-bold mb-0.5" style={{ color: GOLD }}>例題(民法・債権)</div>
-                  Aは、Bに1000万円を貸している。Bは、Aを害すると知りながら、唯一の財産である甲土地を、事情を知るCに贈与し、登記も移した。Aは、甲土地をBの財産に戻すため、誰を被告として、どのような権利に基づき、何を請求できるか。
-                  <div className="text-[11px] font-bold mt-2 mb-0.5" style={{ color: GOLD }}>答案の例</div>
-                  <span className="font-bold" style={{ color: NAVY }}>Bを被告として、詐害行為取消権に基づき贈与を取り消し、甲土地を取り戻す。</span>
-                </div>
-                <div className="text-center text-[13px] my-1.5" style={{ color: GOLD }}>▼ AIが数秒で採点して、解説まで書きます</div>
-                <GradeCard grade={SAMPLE_GRADE} />
-                <p className="mt-2 text-[10.5px] text-gray-400">※これは表示の見本です。実際の点数と解説は、答案ごとにAIが作ります。</p>
-              </div>
-              {!sampleScrolled && (
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 pt-8 pb-2 text-center text-[12.5px] font-bold" style={{ background: 'linear-gradient(180deg,rgba(246,243,236,0) 0%,#f6f3ec 55%)', color: NAVY }}>▼ 下に、講評・解説・解答例が続きます</div>
-              )}
-            </div>
-            <div className="shrink-0 bg-white px-4 pt-3 pb-3" style={{ borderTop: '1px solid #e7e0d0' }}>
-              <button onClick={() => { closeSample(); suggestionClick('出題スタート') }} disabled={!!isResponding} className="w-full py-3 rounded-xl text-[15px] font-bold" style={{ background: 'linear-gradient(160deg,#0f1d38 0%,#1b3160 100%)', color: GOLD_LIGHT }}>▶ 自分でも1問解く(無料)</button>
-              <button onClick={closeSample} className="mt-1 w-full py-1.5 text-[12px] text-gray-500">あとで</button>
-            </div>
-          </div>
-        </div>
+      {showTry && !showWhatsNew && !showPaywall && !hasUserMessage && (
+        <TryCard
+          onClose={closeTry}
+          onStart={() => { closeTry(); suggestionClick('出題スタート') }}
+          startLabel={premium || freeQUsed < FREE_Q_LIMIT ? '▶ 本物の問題を解く(無料)' : '▶ 本物の問題を解く'}
+          disabled={!!isResponding}
+        />
       )}
       {showPaywall && (
         <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 px-6" onClick={() => setShowPaywall(false)}>
@@ -977,7 +931,7 @@ const Chat: FC<IChatProps> = ({
             )
           }
           return (
-            <div key={item.id} ref={item.id === lastUserItem?.id ? lastUserDomRef : undefined} style={{ scrollMarginTop: 44 }}>
+            <div key={item.id} data-last-user={item.id === lastUserItem?.id ? '' : undefined} ref={item.id === lastUserItem?.id ? lastUserDomRef : undefined} style={{ scrollMarginTop: 44 }}>
               <Question
                 id={item.id}
                 content={item.content}

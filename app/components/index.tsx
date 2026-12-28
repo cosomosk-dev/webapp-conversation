@@ -203,7 +203,20 @@ const Main: FC<IMainProps> = () => {
   useEffect(() => {
     // scroll to bottom with page-level scrolling
     if (chatListDomRef.current) {
+      // ホーム画面(まだ何も送っていない)は一番上から見せる。下まで動かすと「問題を解く」が画面の外に隠れる(2026/12/28)
+      if (!chatList.some(item => !item.isAnswer)) {
+        chatListDomRef.current.parentElement?.scrollTo({ top: 0 })
+        return
+      }
       setTimeout(() => {
+        // 問題が出た時は、問題文の頭から見せる(小さい画面では、下まで動かすと問題文の出だしが隠れる)
+        const lastUser = [...chatList].reverse().find(item => !item.isAnswer)
+        const last = chatList[chatList.length - 1]
+        const start = chatListDomRef.current?.querySelector('[data-last-user]')
+        if (start && last?.isAnswer && last.content && lastUser?.content.trim() === '出題スタート') {
+          start.scrollIntoView({ behavior: 'auto', block: 'start' })
+          return
+        }
         chatListDomRef.current?.scrollIntoView({
           behavior: 'auto',
           block: 'end',
