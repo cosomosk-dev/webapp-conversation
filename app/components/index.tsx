@@ -33,6 +33,9 @@ const REVIEW_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000 // 30日
 // 無料の採点を使い切る回(5回目)の採点直後にも出す(2026/12/28)。REVIEW_FREE_END_MIN_SCORE 未満の時は出さない。間隔30日は同じ
 const REVIEW_FREE_END_COUNT = 5
 const REVIEW_FREE_END_DELAY_MS = 8000 // 採点結果を読む時間をとってから
+const REVIEW_FREE_END_READ_MS = 6000 // 「こうしたら点数が伸びます」のカードが画面に見えていた時間の合計
+const REVIEW_FREE_END_GIVE_UP_MS = 10 * 60 * 1000
+const REVIEW_TICK_MS = 500
 const REVIEW_MIN_SCORE = 16 // 20点満点中、この点数以上を取った回にだけ出す(11/30に15→16へ上げた。そのまま)
 
 const NOTIFICATION_PROMPTED_KEY = 'cosmosk_notification_prompted'
@@ -481,18 +484,39 @@ const Main: FC<IMainProps> = () => {
 
       const w = window as any
       if (typeof w.CosmosBilling?.requestInAppReview === 'function') {
-        const listLength = getChatList().length
-        // 点数を見てもらってから出す(質問は出さず直接レビュー画面を開く)
-        setTimeout(() => {
+        const ask = (place: 'free_end' | 'high_score') => {
           try {
-            // 先へ進んだあと・買う画面が出ている時・アプリを閉じている時には、かぶせない
-            if (!highScore && (getChatList().length !== listLength || document.hidden || document.querySelector('[data-paywall]'))) { return }
             localStorage.setItem(REVIEW_LAST_SHOWN_KEY, String(Date.now()))
-            trackEvent('review_ask', { place: highScore ? 'high_score' : 'free_end' })
+            trackEvent('review_ask', { place })
             w.CosmosBilling.requestInAppReview()
           }
           catch { }
-        }, highScore ? 1500 : REVIEW_FREE_END_DELAY_MS)
+        }
+        // 点数を見てもらってから出す(質問は出さず直接レビュー画面を開く)
+        if (!freeEnd) {
+          setTimeout(() => ask('high_score'), 1500)
+          return
+        }
+        // 5回目: 「惜しい → こうしたら点数が伸びます」のカードを読んでもらってから出す
+        const listLength = getChatList().length
+        const startedAt = Date.now()
+        let seenMs = 0
+        const timer = setInterval(() => {
+          // 先へ進んだら、もう出さない
+          if (getChatList().length !== listLength || Date.now() - startedAt > REVIEW_FREE_END_GIVE_UP_MS) {
+            clearInterval(timer)
+            return
+          }
+          // 買う画面が出ている時・アプリを閉じている時・カードが画面に無い時は、待つ
+          if (document.hidden || document.querySelector('[data-paywall]')) { return }
+          const box = document.querySelector('[data-free-end="review"]')?.getBoundingClientRect()
+          if (!box || box.top > window.innerHeight * 0.75 || box.bottom < 120) { return }
+          seenMs += REVIEW_TICK_MS
+          if (seenMs >= REVIEW_FREE_END_READ_MS && Date.now() - startedAt >= REVIEW_FREE_END_DELAY_MS) {
+            clearInterval(timer)
+            ask('free_end')
+          }
+        }, REVIEW_TICK_MS)
       }
     }
     catch {

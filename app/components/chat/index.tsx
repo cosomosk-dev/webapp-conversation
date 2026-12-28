@@ -16,8 +16,9 @@ import Toast from '@/app/components/base/toast'
 import { useImageFiles } from '@/app/components/base/image-uploader/hooks'
 import type { FileEntity, FileUpload } from '@/app/components/base/file-uploader-in-attachment/types'
 import { getProcessedFiles } from '@/app/components/base/file-uploader-in-attachment/utils'
-import { ExamResultCard, LineIcon, REVIEW_FREE_END_MIN_SCORE, RUBRIC_HEAD, XIcon, buildExamMessage, examProblemOf, fetchExamRubric, lastScoreOf } from '@/app/components/cosmos/exam-card'
+import { ExamResultCard, LineIcon, RUBRIC_HEAD, XIcon, buildExamMessage, examProblemOf, fetchExamRubric, lastScoreOf } from '@/app/components/cosmos/exam-card'
 import { doShare } from '@/app/components/cosmos/share-buttons'
+import { FreeEndCard } from '@/app/components/cosmos/free-end-card'
 import type { ExamScores } from '@/app/components/cosmos/exam-card'
 import { SpreadCard } from '@/app/components/cosmos/spread-card'
 import { BUY_TRIED_KEY, buyWithTracking, trackEvent } from '@/utils/track'
@@ -942,22 +943,14 @@ const Chat: FC<IChatProps> = ({
           )
         })}
       </div>
-      {/* 無料の採点を使い切った人へのお願い(2026/12/28)。買った人・まだ残っている人・点数がとても低かった人には出さない */}
-      {phase === 'graded' && !lastIsExam && !premium && remaining === 0 && lastPracticeScore >= REVIEW_FREE_END_MIN_SCORE && (
-        <div className="mt-6 rounded-2xl bg-white px-4 py-4 text-center" style={{ border: '1.5px solid #C9A227' }}>
-          <div className="text-[16px] font-bold" style={{ fontFamily: SERIF, color: NAVY }}>無料の{FREE_LIMIT}回、おつかれさまでした</div>
-          <div className="mt-1 text-[13px] leading-relaxed text-gray-600">使ってみた感想を、レビューで聞かせてください。<br />★だけでも送れます。</div>
-          <a
-            href={APP_STORE_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => trackEvent('review_tap', { place: 'free_end' })}
-            className="mt-3 flex items-center justify-center rounded-full px-4 text-[15px] font-extrabold"
-            style={{ minHeight: 48, border: '1.5px solid #C9A227', background: '#FFFBEC', color: '#7A5B00' }}
-          >
-            ★ レビューを書く ›
-          </a>
-        </div>
+      {/* 無料の採点を使い切った人へ(2026/12/28): 惜しい → こうしたら点数が伸びる → レビューのお願い(10点以上の人だけ)。買った人・まだ残っている人には出さない */}
+      {phase === 'graded' && !lastIsExam && !premium && remaining === 0 && lastPracticeScore >= 0 && (
+        <FreeEndCard
+          score={lastPracticeScore}
+          content={lastItem?.content || ''}
+          storeUrl={APP_STORE_URL}
+          onReview={() => trackEvent('review_tap', { place: 'free_end' })}
+        />
       )}
       {hasUserMessage && phase !== 'asking' && phase !== 'grading' && (
         <SpreadCard className="mt-6" n={stats.n} avg={avg} freeLimit={FREE_LIMIT} />

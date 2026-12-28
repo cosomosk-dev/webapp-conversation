@@ -111,7 +111,7 @@ export { InstagramIcon, LineIcon, XIcon } from '@/app/components/cosmos/share-bu
 /** 本試験の結果カードで★評価のお願いを出す点数(1問20点満点) */
 export const REVIEW_MIN_EXAM_SCORE = 15
 // 無料の5回目のあとのレビューのお願いは、20点満点でこの点数より低い時は出さない(2026/12/28)
-export const REVIEW_FREE_END_MIN_SCORE = 8
+export const REVIEW_FREE_END_MIN_SCORE = 10
 
 export const ExamResultCard: FC<{
   problems: readonly string[]
