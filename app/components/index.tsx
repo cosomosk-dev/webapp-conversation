@@ -29,6 +29,9 @@ const SCORING_COUNT_KEY = 'cosmosk_scoring_count'
 // 条件: 16点以上の採点直後(嬉しい瞬間)。評価画面の前に質問は出さない(Google規約対応)。
 const REVIEW_LAST_SHOWN_KEY = 'cosmosk_review_last_shown'
 const REVIEW_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000 // 30日
+// 無料の採点を使い切る回(5回目)の採点直後にも出す(2026/12/28)。点数は問わない。間隔30日は同じ
+const REVIEW_FREE_END_COUNT = 5
+const REVIEW_FREE_END_DELAY_MS = 8000 // 採点結果を読む時間をとってから
 const REVIEW_MIN_SCORE = 16 // 20点満点中、この点数以上を取った回にだけ出す(11/30に15→16へ上げた。そのまま)
 
 const NOTIFICATION_PROMPTED_KEY = 'cosmosk_notification_prompted'
@@ -454,7 +457,7 @@ const Main: FC<IMainProps> = () => {
   }
 
   // Google Playの評価ポップアップ(In-App Review)。アプリ版のみ。
-  // 条件: 16点以上の採点直後(嬉しい瞬間) かつ 前回表示から30日以上経過。質問は出さない(Google規約)。
+  // 条件: (16点以上の採点直後 または 無料の5回目の採点直後) かつ 前回表示から30日以上経過。質問は出さない(Google規約)。
   // 実際に出るかはGoogle側の回数制限で決まる(出なくても正常)
   const handleScoringReviewCheck = (userMessage: string, answerText: string) => {
     if (userMessage.trim() === '出題スタート') { return }
@@ -464,19 +467,30 @@ const Main: FC<IMainProps> = () => {
       localStorage.setItem(SCORING_COUNT_KEY, String(currentCount))
 
       const score = readScore(answerText)
-      if (score < REVIEW_MIN_SCORE || score > 20) { return }
+      if (score < 0 || score > 20) { return }
+      const freeEnd = !userMessage.trim().startsWith('本試験')
+        && localStorage.getItem('cosmosk_premium') !== '1'
+        && Number(localStorage.getItem('cosmosk_free_used')) === REVIEW_FREE_END_COUNT
+      const highScore = score >= REVIEW_MIN_SCORE
+      if (!highScore && !freeEnd) { return }
 
       const lastShown = parseInt(localStorage.getItem(REVIEW_LAST_SHOWN_KEY) || '0', 10)
       if (lastShown > 0 && Date.now() - lastShown < REVIEW_COOLDOWN_MS) { return }
 
       const w = window as any
       if (typeof w.CosmosBilling?.requestInAppReview === 'function') {
-        localStorage.setItem(REVIEW_LAST_SHOWN_KEY, String(Date.now()))
+        const listLength = getChatList().length
         // 点数を見てもらってから出す(質問は出さず直接レビュー画面を開く)
         setTimeout(() => {
-          try { w.CosmosBilling.requestInAppReview() }
+          try {
+            // 先へ進んだあと・買う画面が出ている時・アプリを閉じている時には、かぶせない
+            if (!highScore && (getChatList().length !== listLength || document.hidden || document.querySelector('[data-paywall]'))) { return }
+            localStorage.setItem(REVIEW_LAST_SHOWN_KEY, String(Date.now()))
+            trackEvent('review_ask', { place: highScore ? 'high_score' : 'free_end' })
+            w.CosmosBilling.requestInAppReview()
+          }
           catch { }
-        }, 1500)
+        }, highScore ? 1500 : REVIEW_FREE_END_DELAY_MS)
       }
     }
     catch {

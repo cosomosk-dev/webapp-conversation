@@ -826,7 +826,7 @@ const Chat: FC<IChatProps> = ({
         />
       )}
       {showPaywall && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 px-6" onClick={() => setShowPaywall(false)}>
+        <div data-paywall className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 px-6" onClick={() => setShowPaywall(false)}>
           <div className="w-full max-w-sm max-h-[92%] overflow-y-auto bg-white rounded-2xl p-5 shadow-lg text-center" onClick={e => e.stopPropagation()}>
             <div className="text-2xl mb-2">🌸</div>
             <div className="text-base font-bold text-gray-800 mb-2">{paywallReason === 'question' ? `無料で解ける問題（${FREE_Q_LIMIT}問）は終了しました` : `無料の採点（${FREE_LIMIT}回分）は終了しました`}</div>
@@ -942,6 +942,23 @@ const Chat: FC<IChatProps> = ({
           )
         })}
       </div>
+      {/* 無料の採点を使い切った人へのお願い(2026/12/28)。買った人・まだ残っている人には出さない */}
+      {phase === 'graded' && !lastIsExam && !premium && remaining === 0 && lastPracticeScore >= 0 && (
+        <div className="mt-6 rounded-2xl bg-white px-4 py-4 text-center" style={{ border: '1.5px solid #C9A227' }}>
+          <div className="text-[16px] font-bold" style={{ fontFamily: SERIF, color: NAVY }}>無料の{FREE_LIMIT}回、おつかれさまでした</div>
+          <div className="mt-1 text-[13px] leading-relaxed text-gray-600">使ってみた感想を、レビューで聞かせてください。<br />★だけでも送れます。</div>
+          <a
+            href={APP_STORE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => trackEvent('review_tap', { place: 'free_end' })}
+            className="mt-3 flex items-center justify-center rounded-full px-4 text-[15px] font-extrabold"
+            style={{ minHeight: 48, border: '1.5px solid #C9A227', background: '#FFFBEC', color: '#7A5B00' }}
+          >
+            ★ レビューを書く ›
+          </a>
+        </div>
+      )}
       {hasUserMessage && phase !== 'asking' && phase !== 'grading' && (
         <SpreadCard className="mt-6" n={stats.n} avg={avg} freeLimit={FREE_LIMIT} />
       )}
