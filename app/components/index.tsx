@@ -14,6 +14,7 @@ import type { ChatItem, ConversationItem, Feedbacktype, PromptConfig, VisionFile
 import type { FileUpload } from '@/app/components/base/file-uploader-in-attachment/types'
 import { Resolution, TransferMethod, WorkflowRunningStatus } from '@/types/app'
 import Chat, { toDisplayQuery, toServerQuery } from '@/app/components/chat'
+import { REVIEW_FREE_END_MIN_SCORE } from '@/app/components/cosmos/exam-card'
 import { setLocaleOnClient } from '@/i18n/client'
 import useBreakpoints, { MediaType } from '@/hooks/use-breakpoints'
 import Loading from '@/app/components/base/loading'
@@ -29,7 +30,7 @@ const SCORING_COUNT_KEY = 'cosmosk_scoring_count'
 // 条件: 16点以上の採点直後(嬉しい瞬間)。評価画面の前に質問は出さない(Google規約対応)。
 const REVIEW_LAST_SHOWN_KEY = 'cosmosk_review_last_shown'
 const REVIEW_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000 // 30日
-// 無料の採点を使い切る回(5回目)の採点直後にも出す(2026/12/28)。点数は問わない。間隔30日は同じ
+// 無料の採点を使い切る回(5回目)の採点直後にも出す(2026/12/28)。REVIEW_FREE_END_MIN_SCORE 未満の時は出さない。間隔30日は同じ
 const REVIEW_FREE_END_COUNT = 5
 const REVIEW_FREE_END_DELAY_MS = 8000 // 採点結果を読む時間をとってから
 const REVIEW_MIN_SCORE = 16 // 20点満点中、この点数以上を取った回にだけ出す(11/30に15→16へ上げた。そのまま)
@@ -468,7 +469,8 @@ const Main: FC<IMainProps> = () => {
 
       const score = readScore(answerText)
       if (score < 0 || score > 20) { return }
-      const freeEnd = !userMessage.trim().startsWith('本試験')
+      const freeEnd = score >= REVIEW_FREE_END_MIN_SCORE
+        && !userMessage.trim().startsWith('本試験')
         && localStorage.getItem('cosmosk_premium') !== '1'
         && Number(localStorage.getItem('cosmosk_free_used')) === REVIEW_FREE_END_COUNT
       const highScore = score >= REVIEW_MIN_SCORE
