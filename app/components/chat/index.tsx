@@ -9,6 +9,7 @@ import Answer from './answer'
 import Question from './question'
 import { CREAM, GOLD, GOLD_LIGHT, NAVY, SERIF, isQuestion } from '@/app/components/cosmos/cards'
 import { TryCard } from '@/app/components/cosmos/try-card'
+import { EXAM_PASS_SALE_END, PassHomeCard, PassOffer } from '@/app/components/cosmos/pass-card'
 import type { FeedbackFunc } from './type'
 import type { ChatItem, VisionFile, VisionSettings } from '@/types/app'
 import { TransferMethod } from '@/types/app'
@@ -58,9 +59,6 @@ export interface IChatProps {
   visionConfig?: VisionSettings
   fileConfig?: FileUpload
 }
-
-// 「試験まで使い放題パス」の販売終了(パスの期限と同じ 2027/11/30 いっぱい・日本時間)
-const EXAM_PASS_SALE_END = Date.parse('2027-12-01T00:00:00+09:00')
 
 // ---- 無料で見られる問題(新規ユーザーは固定の5問まで) ----
 // 2026/12/20: 課金していない人は、無料で解ける問題を固定の5問にする(前から使っている人も含む)。
@@ -200,7 +198,7 @@ const Chat: FC<IChatProps> = ({
   const [canBuyPass, setCanBuyPass] = React.useState(false)
   const [limitedQ, setLimitedQ] = React.useState(false) // 新規ユーザー(無料で見られる問題は5問まで)
   const [freeQUsed, setFreeQUsed] = React.useState(0)
-  const [paywallReason, setPaywallReason] = React.useState<'grade' | 'question'>('grade')
+  const [paywallReason, setPaywallReason] = React.useState<'grade' | 'question' | 'home'>('grade')
   const [showFree5Notice, setShowFree5Notice] = React.useState(false)
   const closeFree5Notice = () => {
     try { localStorage.setItem(FREE5_NOTICE_KEY, '1') }
@@ -656,7 +654,10 @@ const Chat: FC<IChatProps> = ({
   // 購入ボタンを押したあとの様子(2026/12/25)。押しても何も起きないように見えるのを防ぐ。買えたら課金の画面ごと閉じる
   const [buyState, setBuyState] = React.useState<BuyState | null>(null)
   useEffect(() => {
-    if (showPaywall) { setBuyState(null) }
+    if (!showPaywall) { return }
+    setBuyState(null)
+    // 買う画面を見た人の数(どこから来たか・パスのボタンが出ているか)。押した人(buy_tap)と比べるため
+    trackEvent('paywall_view', { from: paywallReason, pass: canBuyPass })
   }, [showPaywall])
   // 「3回押すだけ」の採点体験(2026/12/28)。まだ採点したことがない人に1回だけ自動で出す。ホームのボタンからはいつでも開ける。
   // 前の「採点の見本」は、読むだけで長く、ここで帰る人が多かったので、押して試せる形に替えた。
@@ -727,6 +728,9 @@ const Chat: FC<IChatProps> = ({
               </span>
               <span className="w-12 h-12 rounded-full flex items-center justify-center text-lg" style={{ background: GOLD_LIGHT, color: NAVY }}>▶</span>
             </button>
+            {!premium && canBuyPass && (stats.n > 0 || usedToday > 0) && (
+              <PassHomeCard onOpen={() => { setPaywallReason('home'); setShowPaywall(true) }} />
+            )}
             <button
               type="button"
               onClick={() => setShowTry(true)}
@@ -829,32 +833,27 @@ const Chat: FC<IChatProps> = ({
       {showPaywall && (
         <div data-paywall className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 px-6" onClick={() => setShowPaywall(false)}>
           <div className="w-full max-w-sm max-h-[92%] overflow-y-auto bg-white rounded-2xl p-5 shadow-lg text-center" onClick={e => e.stopPropagation()}>
-            <div className="text-2xl mb-2">🌸</div>
-            <div className="text-base font-bold text-gray-800 mb-2">{paywallReason === 'question' ? `無料で解ける問題（${FREE_Q_LIMIT}問）は終了しました` : `無料の採点（${FREE_LIMIT}回分）は終了しました`}</div>
-            <div className="text-sm text-gray-600 mb-4">{canBuyPass ? '下のどちらかで' : '採点し放題プラン（月700円）で'}、92問すべてを何度でも{paywallReason === 'question' ? '解いて採点' : '採点'}できます。{!limitedQ && <><br />新しい問題を見るのは、このまま無料で続けられます。</>}</div>
+            {canBuyPass
+              ? (
+                <>
+                  <div className="text-[18px] font-bold leading-snug" style={{ color: NAVY }}>{paywallReason === 'question' ? <>無料の{FREE_Q_LIMIT}問が終わりました</> : paywallReason === 'grade' ? <>無料の採点{FREE_LIMIT}回が終わりました</> : '92問ぜんぶ、採点し放題に'}</div>
+                  {stats.n > 0 && (
+                    <div className="mt-2 text-[14px] text-gray-700">ここまで <b>{stats.n}回</b>採点 ・ 平均 <b>{avg}点</b>／20点</div>
+                  )}
+                  <div className="mt-1 mb-3 text-[14px] text-gray-700">残りの87問で、苦手な論点を見つけよう。</div>
+                </>
+              )
+              : (
+                <>
+                  <div className="text-2xl mb-2">🌸</div>
+                  <div className="text-base font-bold text-gray-800 mb-2">{paywallReason === 'question' ? `無料で解ける問題（${FREE_Q_LIMIT}問）は終了しました` : `無料の採点（${FREE_LIMIT}回分）は終了しました`}</div>
+                  <div className="text-sm text-gray-600 mb-4">採点し放題プラン（月700円）で、92問すべてを何度でも{paywallReason === 'question' ? '解いて採点' : '採点'}できます。{!limitedQ && <><br />新しい問題を見るのは、このまま無料で続けられます。</>}</div>
+                </>
+              )}
             {isNativeApp
               ? (
                 <>
-                  {canBuyPass && (
-                    <>
-                      <button
-                        onClick={() => buyWithTracking('exam_pass', () => (window as any).CosmosBilling.subscribeExamPass(), setBuyState)}
-                        className="w-full py-3 px-3 rounded-2xl mb-2"
-                        style={{ background: NAVY, color: GOLD_LIGHT }}
-                      >
-                        <span className="block text-[15px] font-bold">試験まで使い放題パス<span className="ml-2">2,980円</span></span>
-                        <span className="block text-xs mt-0.5">1回払い・自動更新なし・2027年11月30日まで</span>
-                      </button>
-                      <div className="text-xs text-gray-500 mb-4">月700円のプランの約4か月分の料金です。期限が来たら自動で終わり、追加の請求はありません。</div>
-                    </>
-                  )}
-                  <button
-                    onClick={() => buyWithTracking('monthly', () => (window as any).CosmosBilling.subscribe(), setBuyState)}
-                    className="w-full py-2 rounded-full text-sm font-bold mb-2"
-                    style={canBuyPass ? { background: '#fff', color: NAVY, border: `1.5px solid ${NAVY}` } : { background: NAVY, color: GOLD_LIGHT }}
-                  >
-                    採点し放題プラン（月700円）に登録
-                  </button>
+                  {canBuyPass && <PassOffer onBuy={() => buyWithTracking('exam_pass', () => (window as any).CosmosBilling.subscribeExamPass(), setBuyState)} />}
                   {buyState === 'opening' && (
                     <div className="text-xs rounded-xl px-3 py-2 mb-2 text-left" style={{ background: '#f6f3ec', color: NAVY }}>Google Playの購入画面を開いています…</div>
                   )}
@@ -866,6 +865,13 @@ const Chat: FC<IChatProps> = ({
                         : '購入画面が出ない時は、Google Playストアのアプリを最新にして、このアプリを開き直してから、もう一度お試しください。'}
                     </div>
                   )}
+                  <button
+                    onClick={() => buyWithTracking('monthly', () => (window as any).CosmosBilling.subscribe(), setBuyState)}
+                    className="w-full py-2 rounded-full text-sm font-bold mb-2"
+                    style={canBuyPass ? { background: '#fff', color: NAVY, border: `1.5px solid ${NAVY}` } : { background: NAVY, color: GOLD_LIGHT }}
+                  >
+                    {canBuyPass ? '1か月だけ使う（月700円・自動更新）' : '採点し放題プラン（月700円）に登録'}
+                  </button>
                   <div className="text-xs text-gray-500 mb-2">※月額700円・1か月ごとに自動更新されるプランです。いつでも解約でき、次回の更新日より前に解約すれば追加の請求はありません。（試験が終わっても自動では終了しないため、不要になったら解約してください）</div>
                   <div className="text-xs text-gray-500 mb-2">{canBuyPass && '月額プランの'}解約は、iPhoneは「設定」→「サブスクリプション」、Androidは「Google Play」→「定期購入」から。</div>
                   <div className="text-xs mb-4"><a href="/terms" className="text-blue-600 underline">利用規約</a><span className="mx-1 text-gray-400">・</span><a href="/privacy" className="text-blue-600 underline">プライバシーポリシー</a></div>
