@@ -24,6 +24,7 @@ import { API_KEY, APP_ID, APP_INFO, isShowPrompt, promptTemplate } from '@/confi
 import type { Annotation as AnnotationType } from '@/types/log'
 import { addFileInfos, sortAgentSorts } from '@/utils/tools'
 import { trackEvent } from '@/utils/track'
+import { unlimitedNow } from '@/utils/referral'
 
 const SCORING_COUNT_KEY = 'cosmosk_scoring_count'
 // v4(2026/12): 「1回きり」をやめ、前回表示から30日以上あけば再度表示。
@@ -474,7 +475,7 @@ const Main: FC<IMainProps> = () => {
       if (score < 0 || score > 20) { return }
       const freeEnd = score >= REVIEW_FREE_END_MIN_SCORE
         && !userMessage.trim().startsWith('本試験')
-        && localStorage.getItem('cosmosk_premium') !== '1'
+        && !unlimitedNow()
         && Number(localStorage.getItem('cosmosk_free_used')) === REVIEW_FREE_END_COUNT
       const highScore = score >= REVIEW_MIN_SCORE
       if (!highScore && !freeEnd) { return }

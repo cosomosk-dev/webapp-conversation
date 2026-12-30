@@ -9,6 +9,9 @@ import Answer from './answer'
 import Question from './question'
 import { CREAM, GOLD, GOLD_LIGHT, NAVY, SERIF, isQuestion } from '@/app/components/cosmos/cards'
 import { TryCard } from '@/app/components/cosmos/try-card'
+import { EXAM_PASS_SALE_END, PassHomeCard, PassOffer } from '@/app/components/cosmos/pass-card'
+import { ReferralHomeCard, ReferralSheet } from '@/app/components/cosmos/referral-card'
+import { REF_CHANGED, refActive, refDate, refGraded, refSync, refUntil, referralOpen, unlimitedNow } from '@/utils/referral'
 import type { FeedbackFunc } from './type'
 import type { ChatItem, VisionFile, VisionSettings } from '@/types/app'
 import { TransferMethod } from '@/types/app'
@@ -59,9 +62,6 @@ export interface IChatProps {
   fileConfig?: FileUpload
 }
 
-// 「試験まで使い放題パス」の販売終了(パスの期限と同じ 2027/11/30 いっぱい・日本時間)
-const EXAM_PASS_SALE_END = Date.parse('2027-12-01T00:00:00+09:00')
-
 // ---- 無料で見られる問題(新規ユーザーは固定の5問まで) ----
 // 2026/12/20: 課金していない人は、無料で解ける問題を固定の5問にする(前から使っている人も含む)。
 // Dify側は「無料出題スタート」を受けると5問(7・13・57・74・85)だけから出す。
@@ -106,7 +106,7 @@ export const resolveAccessMode = (): 'full' | 'free5' => {
 // Difyに送る文面(画面の表示は「出題スタート」のまま)
 export const toServerQuery = (message: string): string => {
   try {
-    if (message.trim() === '出題スタート' && localStorage.getItem('cosmosk_premium') !== '1' && localStorage.getItem(ACCESS_KEY) === 'free5') { return FREE_START_QUERY }
+    if (message.trim() === '出題スタート' && !unlimitedNow() && localStorage.getItem(ACCESS_KEY) === 'free5') { return FREE_START_QUERY }
   }
   catch { }
   return message
@@ -193,14 +193,18 @@ const Chat: FC<IChatProps> = ({
     catch { return 0 }
   }
   const [usedToday, setUsedToday] = React.useState(0)
-  const [premium, setPremium] = React.useState(false)
+  const [paid, setPaid] = React.useState(false) // 買った人
+  const [refFree, setRefFree] = React.useState(false) // 友達紹介の無料期間中
+  const premium = paid || refFree // 採点し放題か
+  const [refVisible, setRefVisible] = React.useState(false)
+  const [showRef, setShowRef] = React.useState(false)
   const [showReviewLink, setShowReviewLink] = React.useState(false)
   const [showPaywall, setShowPaywall] = React.useState(false)
   const [isNativeApp, setIsNativeApp] = React.useState(false)
   const [canBuyPass, setCanBuyPass] = React.useState(false)
   const [limitedQ, setLimitedQ] = React.useState(false) // 新規ユーザー(無料で見られる問題は5問まで)
   const [freeQUsed, setFreeQUsed] = React.useState(0)
-  const [paywallReason, setPaywallReason] = React.useState<'grade' | 'question'>('grade')
+  const [paywallReason, setPaywallReason] = React.useState<'grade' | 'question' | 'home'>('grade')
   const [showFree5Notice, setShowFree5Notice] = React.useState(false)
   const closeFree5Notice = () => {
     try { localStorage.setItem(FREE5_NOTICE_KEY, '1') }
@@ -211,7 +215,8 @@ const Chat: FC<IChatProps> = ({
   const checkPremium = () => {
     try {
       const isPremium = localStorage.getItem('cosmosk_premium') === '1'
-      setPremium(isPremium)
+      setPaid(isPremium)
+      setRefFree(refActive())
       if (isPremium) { setShowPaywall(false) }
     }
     catch { }
@@ -251,6 +256,20 @@ const Chat: FC<IChatProps> = ({
       clearInterval(retryTimer)
       clearTimeout(cleanupTimer)
     }
+  }, [])
+  // 友達紹介: 開いた時に期限を確かめる(友達が採点して、無料期間がついているかもしれない)
+  useEffect(() => {
+    setRefVisible(referralOpen())
+    const onRef = (e: Event) => {
+      setRefFree(refActive())
+      if ((e as CustomEvent).detail?.gained) {
+        setShowPaywall(false)
+        notify({ type: 'success', message: `🎁 友達紹介が成立！ ${refDate(refUntil())}まで採点し放題です`, duration: 6000 })
+      }
+    }
+    window.addEventListener(REF_CHANGED, onRef)
+    refSync()
+    return () => window.removeEventListener(REF_CHANGED, onRef)
   }, [])
   // 購入ボタンを押したのに買えていない端末だけに「直りました」のお知らせを1回出す。
   // BUYFIX_AT が空の間は、だれにも出ない(アプリ側の準備を待つため、開いて5秒後に見る)
@@ -303,6 +322,7 @@ const Chat: FC<IChatProps> = ({
           if (sc >= 0 && sc <= 20) {
             const v = JSON.parse(localStorage.getItem('cosmosk_stats') || '{}')
             localStorage.setItem('cosmosk_stats', JSON.stringify({ n: (Number(v.n) || 0) + 1, sum: (Number(v.sum) || 0) + sc }))
+            refGraded()
           }
         }
       }
@@ -421,6 +441,8 @@ const Chat: FC<IChatProps> = ({
     // 本試験モード(本試験 問44 採点：…)は無料枠を消費しない・返金ロジックにも乗せない
     const isExamSend = !!examProblemOf(trimmedQuery)
     const isAnswerSend = trimmedQuery !== '出題スタート' && !isExamSend
+    const premium = paid || refActive() // 無料期間は、画面を開いている間に終わることがあるので、送る時に測り直す
+    if (refFree !== refActive()) { setRefFree(refActive()) }
     // 新規ユーザーは、無料で出せる問題が5問まで(6問目から購入画面)
     if (trimmedQuery === '出題スタート' && !premium && limitedQ) {
       let qUsed = 0
@@ -656,7 +678,10 @@ const Chat: FC<IChatProps> = ({
   // 購入ボタンを押したあとの様子(2026/12/25)。押しても何も起きないように見えるのを防ぐ。買えたら課金の画面ごと閉じる
   const [buyState, setBuyState] = React.useState<BuyState | null>(null)
   useEffect(() => {
-    if (showPaywall) { setBuyState(null) }
+    if (!showPaywall) { return }
+    setBuyState(null)
+    // 買う画面を見た人の数(どこから来たか・パスのボタンが出ているか)。押した人(buy_tap)と比べるため
+    trackEvent('paywall_view', { from: paywallReason, pass: canBuyPass })
   }, [showPaywall])
   // 「3回押すだけ」の採点体験(2026/12/28)。まだ採点したことがない人に1回だけ自動で出す。ホームのボタンからはいつでも開ける。
   // 前の「採点の見本」は、読むだけで長く、ここで帰る人が多かったので、押して試せる形に替えた。
@@ -727,6 +752,9 @@ const Chat: FC<IChatProps> = ({
               </span>
               <span className="w-12 h-12 rounded-full flex items-center justify-center text-lg" style={{ background: GOLD_LIGHT, color: NAVY }}>▶</span>
             </button>
+            {!paid && canBuyPass && (stats.n > 0 || usedToday > 0) && (
+              <PassHomeCard onOpen={() => { setPaywallReason('home'); setShowPaywall(true) }} />
+            )}
             <button
               type="button"
               onClick={() => setShowTry(true)}
@@ -756,7 +784,7 @@ const Chat: FC<IChatProps> = ({
               ★ レビューで応援する ›
             </a>
             <div className="mt-3 text-center text-[11.5px] text-gray-500">
-              {premium ? '採点し放題プランをご利用中' : <>AI採点は無料で{FREE_LIMIT}回(<b style={{ color: GOLD }}>あと{remaining}回</b>){limitedQ && <> ・ 問題は無料で{FREE_Q_LIMIT}問(<b style={{ color: GOLD }}>あと{Math.max(0, FREE_Q_LIMIT - freeQUsed)}問</b>)</>}</>}
+              {paid ? '採点し放題プランをご利用中' : refFree ? <>🎁 友達紹介の無料期間中（<b style={{ color: GOLD }}>{refDate(refUntil())}まで採点し放題</b>）</> : <>AI採点は無料で{FREE_LIMIT}回(<b style={{ color: GOLD }}>あと{remaining}回</b>){limitedQ && <> ・ 問題は無料で{FREE_Q_LIMIT}問(<b style={{ color: GOLD }}>あと{Math.max(0, FREE_Q_LIMIT - freeQUsed)}問</b>)</>}</>}
             </div>
             {examVisible && (
               <button
@@ -774,7 +802,9 @@ const Chat: FC<IChatProps> = ({
                 <span className="shrink-0 w-10 h-10 rounded-full flex items-center justify-center text-base ml-2" style={{ background: NAVY, color: GOLD_LIGHT }}>▶</span>
               </button>
             )}
-            <SpreadCard className="mt-4" n={stats.n} avg={avg} freeLimit={FREE_LIMIT} />
+            {refVisible
+              ? <ReferralHomeCard className="mt-4" onOpen={() => setShowRef(true)} />
+              : <SpreadCard className="mt-4" n={stats.n} avg={avg} freeLimit={FREE_LIMIT} />}
             <a href="/about" className="mt-3 flex items-center gap-3 bg-white rounded-2xl px-4 py-3" style={{ border: '1px solid #e7e0d0' }}>
               <span className="w-9 h-9 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0" style={{ background: NAVY, color: GOLD_LIGHT, border: `1.5px solid ${GOLD}` }}>監修</span>
               <span className="flex-1"><span className="block text-[11px] text-gray-500">企画・監修</span><span className="block text-[13.5px]" style={{ color: '#1b2236' }}>行政書士 加藤貴大</span></span>
@@ -829,32 +859,27 @@ const Chat: FC<IChatProps> = ({
       {showPaywall && (
         <div data-paywall className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 px-6" onClick={() => setShowPaywall(false)}>
           <div className="w-full max-w-sm max-h-[92%] overflow-y-auto bg-white rounded-2xl p-5 shadow-lg text-center" onClick={e => e.stopPropagation()}>
-            <div className="text-2xl mb-2">🌸</div>
-            <div className="text-base font-bold text-gray-800 mb-2">{paywallReason === 'question' ? `無料で解ける問題（${FREE_Q_LIMIT}問）は終了しました` : `無料の採点（${FREE_LIMIT}回分）は終了しました`}</div>
-            <div className="text-sm text-gray-600 mb-4">{canBuyPass ? '下のどちらかで' : '採点し放題プラン（月700円）で'}、92問すべてを何度でも{paywallReason === 'question' ? '解いて採点' : '採点'}できます。{!limitedQ && <><br />新しい問題を見るのは、このまま無料で続けられます。</>}</div>
+            {canBuyPass
+              ? (
+                <>
+                  <div className="text-[18px] font-bold leading-snug" style={{ color: NAVY }}>{paywallReason === 'question' ? <>無料の{FREE_Q_LIMIT}問が終わりました</> : paywallReason === 'grade' ? <>無料の採点{FREE_LIMIT}回が終わりました</> : '92問ぜんぶ、採点し放題に'}</div>
+                  {stats.n > 0 && (
+                    <div className="mt-2 text-[14px] text-gray-700">ここまで <b>{stats.n}回</b>採点 ・ 平均 <b>{avg}点</b>／20点</div>
+                  )}
+                  <div className="mt-1 mb-3 text-[14px] text-gray-700">残りの87問で、苦手な論点を見つけよう。</div>
+                </>
+              )
+              : (
+                <>
+                  <div className="text-2xl mb-2">🌸</div>
+                  <div className="text-base font-bold text-gray-800 mb-2">{paywallReason === 'question' ? `無料で解ける問題（${FREE_Q_LIMIT}問）は終了しました` : `無料の採点（${FREE_LIMIT}回分）は終了しました`}</div>
+                  <div className="text-sm text-gray-600 mb-4">採点し放題プラン（月700円）で、92問すべてを何度でも{paywallReason === 'question' ? '解いて採点' : '採点'}できます。{!limitedQ && <><br />新しい問題を見るのは、このまま無料で続けられます。</>}</div>
+                </>
+              )}
             {isNativeApp
               ? (
                 <>
-                  {canBuyPass && (
-                    <>
-                      <button
-                        onClick={() => buyWithTracking('exam_pass', () => (window as any).CosmosBilling.subscribeExamPass(), setBuyState)}
-                        className="w-full py-3 px-3 rounded-2xl mb-2"
-                        style={{ background: NAVY, color: GOLD_LIGHT }}
-                      >
-                        <span className="block text-[15px] font-bold">試験まで使い放題パス<span className="ml-2">2,980円</span></span>
-                        <span className="block text-xs mt-0.5">1回払い・自動更新なし・2027年11月30日まで</span>
-                      </button>
-                      <div className="text-xs text-gray-500 mb-4">月700円のプランの約4か月分の料金です。期限が来たら自動で終わり、追加の請求はありません。</div>
-                    </>
-                  )}
-                  <button
-                    onClick={() => buyWithTracking('monthly', () => (window as any).CosmosBilling.subscribe(), setBuyState)}
-                    className="w-full py-2 rounded-full text-sm font-bold mb-2"
-                    style={canBuyPass ? { background: '#fff', color: NAVY, border: `1.5px solid ${NAVY}` } : { background: NAVY, color: GOLD_LIGHT }}
-                  >
-                    採点し放題プラン（月700円）に登録
-                  </button>
+                  {canBuyPass && <PassOffer onBuy={() => buyWithTracking('exam_pass', () => (window as any).CosmosBilling.subscribeExamPass(), setBuyState)} />}
                   {buyState === 'opening' && (
                     <div className="text-xs rounded-xl px-3 py-2 mb-2 text-left" style={{ background: '#f6f3ec', color: NAVY }}>Google Playの購入画面を開いています…</div>
                   )}
@@ -866,6 +891,13 @@ const Chat: FC<IChatProps> = ({
                         : '購入画面が出ない時は、Google Playストアのアプリを最新にして、このアプリを開き直してから、もう一度お試しください。'}
                     </div>
                   )}
+                  <button
+                    onClick={() => buyWithTracking('monthly', () => (window as any).CosmosBilling.subscribe(), setBuyState)}
+                    className="w-full py-2 rounded-full text-sm font-bold mb-2"
+                    style={canBuyPass ? { background: '#fff', color: NAVY, border: `1.5px solid ${NAVY}` } : { background: NAVY, color: GOLD_LIGHT }}
+                  >
+                    {canBuyPass ? '1か月だけ使う（月700円・自動更新）' : '採点し放題プラン（月700円）に登録'}
+                  </button>
                   <div className="text-xs text-gray-500 mb-2">※月額700円・1か月ごとに自動更新されるプランです。いつでも解約でき、次回の更新日より前に解約すれば追加の請求はありません。（試験が終わっても自動では終了しないため、不要になったら解約してください）</div>
                   <div className="text-xs text-gray-500 mb-2">{canBuyPass && '月額プランの'}解約は、iPhoneは「設定」→「サブスクリプション」、Androidは「Google Play」→「定期購入」から。</div>
                   <div className="text-xs mb-4"><a href="/terms" className="text-blue-600 underline">利用規約</a><span className="mx-1 text-gray-400">・</span><a href="/privacy" className="text-blue-600 underline">プライバシーポリシー</a></div>
@@ -877,10 +909,12 @@ const Chat: FC<IChatProps> = ({
                   <div className="text-xs mb-2"><a href="/terms" className="text-blue-600 underline">利用規約</a><span className="mx-1 text-gray-400">・</span><a href="/privacy" className="text-blue-600 underline">プライバシーポリシー</a></div>
                 </>
               )}
+            {refVisible && !refFree && <button type="button" data-ref-link onClick={() => { setShowPaywall(false); setShowRef(true) }} className="mb-2 w-full py-2 text-[13px] underline" style={{ color: NAVY }}>友達の紹介コードを持っている人はこちら</button>}
             <button onClick={() => setShowPaywall(false)} className="w-full py-2 rounded-full border border-gray-300 text-gray-600 text-sm">閉じる</button>
           </div>
         </div>
       )}
+      {showRef && <ReferralSheet graded={stats.n > 0 || hasGradedBefore()} onClose={() => setShowRef(false)} />}
       {/* Chat List */}
       <div className="space-y-[30px]">
         {chatList.map((item, idx) => {
