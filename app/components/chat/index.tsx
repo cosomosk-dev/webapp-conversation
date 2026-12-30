@@ -10,6 +10,8 @@ import Question from './question'
 import { CREAM, GOLD, GOLD_LIGHT, NAVY, SERIF, isQuestion } from '@/app/components/cosmos/cards'
 import { TryCard } from '@/app/components/cosmos/try-card'
 import { EXAM_PASS_SALE_END, PassHomeCard, PassOffer } from '@/app/components/cosmos/pass-card'
+import { ReferralHomeCard, ReferralSheet } from '@/app/components/cosmos/referral-card'
+import { REF_CHANGED, refActive, refDate, refGraded, refSync, refUntil, referralOpen, unlimitedNow } from '@/utils/referral'
 import type { FeedbackFunc } from './type'
 import type { ChatItem, VisionFile, VisionSettings } from '@/types/app'
 import { TransferMethod } from '@/types/app'
@@ -104,7 +106,7 @@ export const resolveAccessMode = (): 'full' | 'free5' => {
 // Difyに送る文面(画面の表示は「出題スタート」のまま)
 export const toServerQuery = (message: string): string => {
   try {
-    if (message.trim() === '出題スタート' && localStorage.getItem('cosmosk_premium') !== '1' && localStorage.getItem(ACCESS_KEY) === 'free5') { return FREE_START_QUERY }
+    if (message.trim() === '出題スタート' && !unlimitedNow() && localStorage.getItem(ACCESS_KEY) === 'free5') { return FREE_START_QUERY }
   }
   catch { }
   return message
@@ -191,7 +193,11 @@ const Chat: FC<IChatProps> = ({
     catch { return 0 }
   }
   const [usedToday, setUsedToday] = React.useState(0)
-  const [premium, setPremium] = React.useState(false)
+  const [paid, setPaid] = React.useState(false) // 買った人
+  const [refFree, setRefFree] = React.useState(false) // 友達紹介の無料期間中
+  const premium = paid || refFree // 採点し放題か
+  const [refVisible, setRefVisible] = React.useState(false)
+  const [showRef, setShowRef] = React.useState(false)
   const [showReviewLink, setShowReviewLink] = React.useState(false)
   const [showPaywall, setShowPaywall] = React.useState(false)
   const [isNativeApp, setIsNativeApp] = React.useState(false)
@@ -209,7 +215,8 @@ const Chat: FC<IChatProps> = ({
   const checkPremium = () => {
     try {
       const isPremium = localStorage.getItem('cosmosk_premium') === '1'
-      setPremium(isPremium)
+      setPaid(isPremium)
+      setRefFree(refActive())
       if (isPremium) { setShowPaywall(false) }
     }
     catch { }
@@ -249,6 +256,20 @@ const Chat: FC<IChatProps> = ({
       clearInterval(retryTimer)
       clearTimeout(cleanupTimer)
     }
+  }, [])
+  // 友達紹介: 開いた時に期限を確かめる(友達が採点して、無料期間がついているかもしれない)
+  useEffect(() => {
+    setRefVisible(referralOpen())
+    const onRef = (e: Event) => {
+      setRefFree(refActive())
+      if ((e as CustomEvent).detail?.gained) {
+        setShowPaywall(false)
+        notify({ type: 'success', message: `🎁 友達紹介が成立！ ${refDate(refUntil())}まで採点し放題です`, duration: 6000 })
+      }
+    }
+    window.addEventListener(REF_CHANGED, onRef)
+    refSync()
+    return () => window.removeEventListener(REF_CHANGED, onRef)
   }, [])
   // 購入ボタンを押したのに買えていない端末だけに「直りました」のお知らせを1回出す。
   // BUYFIX_AT が空の間は、だれにも出ない(アプリ側の準備を待つため、開いて5秒後に見る)
@@ -301,6 +322,7 @@ const Chat: FC<IChatProps> = ({
           if (sc >= 0 && sc <= 20) {
             const v = JSON.parse(localStorage.getItem('cosmosk_stats') || '{}')
             localStorage.setItem('cosmosk_stats', JSON.stringify({ n: (Number(v.n) || 0) + 1, sum: (Number(v.sum) || 0) + sc }))
+            refGraded()
           }
         }
       }
@@ -419,6 +441,8 @@ const Chat: FC<IChatProps> = ({
     // 本試験モード(本試験 問44 採点：…)は無料枠を消費しない・返金ロジックにも乗せない
     const isExamSend = !!examProblemOf(trimmedQuery)
     const isAnswerSend = trimmedQuery !== '出題スタート' && !isExamSend
+    const premium = paid || refActive() // 無料期間は、画面を開いている間に終わることがあるので、送る時に測り直す
+    if (refFree !== refActive()) { setRefFree(refActive()) }
     // 新規ユーザーは、無料で出せる問題が5問まで(6問目から購入画面)
     if (trimmedQuery === '出題スタート' && !premium && limitedQ) {
       let qUsed = 0
@@ -728,7 +752,7 @@ const Chat: FC<IChatProps> = ({
               </span>
               <span className="w-12 h-12 rounded-full flex items-center justify-center text-lg" style={{ background: GOLD_LIGHT, color: NAVY }}>▶</span>
             </button>
-            {!premium && canBuyPass && (stats.n > 0 || usedToday > 0) && (
+            {!paid && canBuyPass && (stats.n > 0 || usedToday > 0) && (
               <PassHomeCard onOpen={() => { setPaywallReason('home'); setShowPaywall(true) }} />
             )}
             <button
@@ -760,7 +784,7 @@ const Chat: FC<IChatProps> = ({
               ★ レビューで応援する ›
             </a>
             <div className="mt-3 text-center text-[11.5px] text-gray-500">
-              {premium ? '採点し放題プランをご利用中' : <>AI採点は無料で{FREE_LIMIT}回(<b style={{ color: GOLD }}>あと{remaining}回</b>){limitedQ && <> ・ 問題は無料で{FREE_Q_LIMIT}問(<b style={{ color: GOLD }}>あと{Math.max(0, FREE_Q_LIMIT - freeQUsed)}問</b>)</>}</>}
+              {paid ? '採点し放題プランをご利用中' : refFree ? <>🎁 友達紹介の無料期間中（<b style={{ color: GOLD }}>{refDate(refUntil())}まで採点し放題</b>）</> : <>AI採点は無料で{FREE_LIMIT}回(<b style={{ color: GOLD }}>あと{remaining}回</b>){limitedQ && <> ・ 問題は無料で{FREE_Q_LIMIT}問(<b style={{ color: GOLD }}>あと{Math.max(0, FREE_Q_LIMIT - freeQUsed)}問</b>)</>}</>}
             </div>
             {examVisible && (
               <button
@@ -778,7 +802,9 @@ const Chat: FC<IChatProps> = ({
                 <span className="shrink-0 w-10 h-10 rounded-full flex items-center justify-center text-base ml-2" style={{ background: NAVY, color: GOLD_LIGHT }}>▶</span>
               </button>
             )}
-            <SpreadCard className="mt-4" n={stats.n} avg={avg} freeLimit={FREE_LIMIT} />
+            {refVisible
+              ? <ReferralHomeCard className="mt-4" onOpen={() => setShowRef(true)} />
+              : <SpreadCard className="mt-4" n={stats.n} avg={avg} freeLimit={FREE_LIMIT} />}
             <a href="/about" className="mt-3 flex items-center gap-3 bg-white rounded-2xl px-4 py-3" style={{ border: '1px solid #e7e0d0' }}>
               <span className="w-9 h-9 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0" style={{ background: NAVY, color: GOLD_LIGHT, border: `1.5px solid ${GOLD}` }}>監修</span>
               <span className="flex-1"><span className="block text-[11px] text-gray-500">企画・監修</span><span className="block text-[13.5px]" style={{ color: '#1b2236' }}>行政書士 加藤貴大</span></span>
@@ -883,10 +909,12 @@ const Chat: FC<IChatProps> = ({
                   <div className="text-xs mb-2"><a href="/terms" className="text-blue-600 underline">利用規約</a><span className="mx-1 text-gray-400">・</span><a href="/privacy" className="text-blue-600 underline">プライバシーポリシー</a></div>
                 </>
               )}
+            {refVisible && !refFree && <button type="button" data-ref-link onClick={() => { setShowPaywall(false); setShowRef(true) }} className="mb-2 w-full py-2 text-[13px] underline" style={{ color: NAVY }}>友達の紹介コードを持っている人はこちら</button>}
             <button onClick={() => setShowPaywall(false)} className="w-full py-2 rounded-full border border-gray-300 text-gray-600 text-sm">閉じる</button>
           </div>
         </div>
       )}
+      {showRef && <ReferralSheet graded={stats.n > 0 || hasGradedBefore()} onClose={() => setShowRef(false)} />}
       {/* Chat List */}
       <div className="space-y-[30px]">
         {chatList.map((item, idx) => {

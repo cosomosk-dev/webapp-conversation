@@ -18,6 +18,7 @@ export default function PrivacyPage() {
       <ul className="mb-4 list-disc pl-6">
         <li>利用者が入力した答案の文章と、それに対する採点結果（採点処理のために必要です）</li>
         <li>お気に入りとして保存した問題・答案・採点結果（利用者の端末内にのみ保存され、当方のサーバーには送信されません）</li>
+        <li>友達紹介を使う場合のみ：端末ごとに自動で作る番号（氏名や端末の情報は含みません）、紹介コード、無料期間の期限、紹介が成立した人数。使わないまま約400日たつと自動で消えます</li>
         <li>アクセス日時、端末の種類、IPアドレスなどの技術的な情報（サービスの安定運用と不正利用防止のため、配信基盤において自動的に記録されることがあります）</li>
       </ul>
 
@@ -34,6 +35,10 @@ export default function PrivacyPage() {
       </p>
       <p className="mb-4">
         答案には、氏名や住所などの個人情報を入力しないようお願いいたします。
+      </p>
+
+      <p className="mb-4">
+        友達紹介を使う場合は、上記の番号・紹介コードなどを、データ保管サービス（Upstash）に保存します。
       </p>
 
       <h2 className="mb-2 mt-8 text-lg font-bold">4. 第三者への提供</h2>
@@ -65,7 +70,7 @@ export default function PrivacyPage() {
       <p className="mb-1">提供者：加藤 貴大</p>
       <p className="mb-4">メール：taka.sr01@gmail.com</p>
 
-      <p className="mt-10 text-xs text-gray-500">制定日：2026年8月26日 ／ 改定日：2026年11月9日（アプリ内購入の項を追加）</p>
+      <p className="mt-10 text-xs text-gray-500">制定日：2026年8月26日 ／ 改定日：2027年1月1日（友達紹介の項を追加）</p>
     </main>
   )
 }
