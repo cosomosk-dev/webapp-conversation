@@ -2,7 +2,7 @@
 // アプリを消したり端末を替えたりすると番号が変わるので、無料期間は引き継げない(画面と利用規約に書いてある)。
 
 // 公開日時(これより前は入口を出さない)。URLに ?ref=1 を付けると前でも出る(動作確認用)
-export const REFERRAL_FROM = '2027-04-18T00:00:00+09:00'
+export const REFERRAL_FROM = '2027-01-27T00:00:00+09:00'
 export const REFERRAL_DAYS = 30
 const ID_KEY = 'cosmosk_ref_id'
 const UNTIL_KEY = 'cosmosk_ref_until'
