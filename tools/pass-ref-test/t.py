@@ -48,6 +48,7 @@ with sync_playwright() as p:
     for t,pay,pct in [('2027-01-05',11,61),('2027-01-27',10,57),('2027-02-21',9,52),('2027-03-21',8,46),('2027-04-18',7,39),('2027-05-16',6,29),('2027-05-31',6,29),('2027-07-11',5,14),('2027-07-25',None,None),('2027-10-17',None,None)]:
         q=page(G,t+'T20:05:00+09:00'); q.goto(U); q.wait_for_selector('[data-pass-home]')
         bd=q.locator('[data-pass-badge]'); 
+        if t=='2027-01-05': chk('1/27より前は紹介を出さない',q.locator('[data-ref-home]').count()==0 and q.locator('[data-testid=card-spread]').count()==1)
         q.click('[data-pass-home]'); q.wait_for_selector('[data-pass-buy]')
         if pay:
             x=q.inner_text('[data-pass-percent]').replace('\n','')
@@ -55,10 +56,14 @@ with sync_playwright() as p:
         else: chk(f'{t} %を出さない',q.locator('[data-pass-percent]').count()==0 and bd.count()==0)
         if t=='2027-01-27':
             q.screenshot(path='s_pay.png'); q.locator('text=閉じる').last.click(); q.screenshot(path='s_home.png')
-            chk('4/18より前は紹介を出さない',q.locator('[data-ref-home]').count()==0 and q.locator('[data-testid=card-spread]').count()==1)
+            chk('1/27から紹介が出る',q.locator('[data-ref-home]').count()==1)
         if t=='2027-07-25': q.screenshot(path='s_pay_jul.png')
-        if t=='2027-04-18': chk('4/18から紹介が出る',q.locator('[data-ref-link]').count()==1)
+        if t=='2027-04-18': chk('4/18も紹介が出る',q.locator('[data-ref-link]').count()==1)
         chk(f'{t} エラーなし',not q.errs,q.errs); q.context.close()
+    for tt,n in [('2027-01-26T23:58:00+09:00',0),('2027-01-27T00:01:00+09:00',1)]:
+        q=page(G,tt); q.goto(U); q.wait_for_selector('[data-pass-home]'); q.wait_for_timeout(500); chk('境目 '+tt,q.locator('[data-ref-home]').count()==n); 
+        if n: q.screenshot(path='s_home127.png',full_page=True)
+        q.context.close()
     # ---- 紹介: 新しい友達
     q=page(); q.goto(U+'?ref=1'); q.click('[data-ref-home]'); q.wait_for_function("document.querySelector('[data-ref-code]')?.innerText.length===6")
     q.screenshot(path='s_ref.png')
